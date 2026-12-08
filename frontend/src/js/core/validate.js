@@ -91,3 +91,21 @@ export function sanitizeAvatar(avatar) {
   if (avatar.type === "image") return { type: "image", image: avatar.image };
   return null;
 }
+
+// ---------- 目標継続日数（goalDays）----------
+// バックエンド common/validate.py と同一仕様に保つこと。
+export const GOAL_DAYS_MIN = 1;
+export const GOAL_DAYS_MAX = 365;
+
+/** 目標継続日数が妥当か。None(無期限) または 1〜365 の整数のみ許可。 */
+export function validateGoalDays(value) {
+  if (value == null) return true;
+  if (typeof value === "boolean") return false;
+  if (typeof value !== "number" || !Number.isInteger(value)) return false;
+  return value >= GOAL_DAYS_MIN && value <= GOAL_DAYS_MAX;
+}
+
+/** 検証済み goalDays を保存用に正規化（null か整数）。 */
+export function normalizeGoalDays(value) {
+  return value == null ? null : Math.trunc(value);
+}

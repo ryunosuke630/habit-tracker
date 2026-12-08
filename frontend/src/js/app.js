@@ -65,6 +65,7 @@ function showLanding() {
 function wireLanding() {
   $("#openCreateRoom").addEventListener("click", () => {
     buildAvatarEditor($("#crAvatar"), () => $("#crDisplay").value, null);
+    buildGoalPicker($("#crGoal"), 14); // 既定 14 日
     openModal("createRoom");
   });
   $("#openJoinByToken").addEventListener("click", () => openModal("tokenEntry"));
@@ -77,7 +78,7 @@ function wireLanding() {
 /** Mock デモ: サンプルルーム＋擬似メンバー＋習慣を生成して開く。 */
 async function seedDemo() {
   if (currentMode() !== "mock") return;
-  const room = await repo.createRoom({ roomName: "朝活部（デモ）", ownerDisplayName: "たろう", passcode: "1234" });
+  const room = await repo.createRoom({ roomName: "朝活部（デモ）", ownerDisplayName: "たろう", passcode: "1234", goalDays: 14 });
   const roomId = room.roomId;
   await repo.createHabit(roomId, { name: "朝ラン", type: "number", required: true, target: 20 });
   await repo.createHabit(roomId, { name: "読書", type: "check", required: true });
@@ -123,6 +124,7 @@ async function refreshRoom() {
   $("#openSettingsBtn").hidden = !isOwner;
   $("#runJudgeBtn").hidden = !(currentMode() === "mock" && session);
 
+  renderGoalProgress();
   renderCompare();
   renderMine();
   renderResults();
@@ -361,6 +363,109 @@ async function renderResults() {
   }
   for (const r of state._results) {
     board.appendChild(resultItem(r));
+  }
+}
+
+// ---------- 目標継続日数ピッカー ----------
+const goalDrafts = new WeakMap();
+
+/** ピッカーの現在値（整数 or null＝無期限）を取得する。 */
+function getGoalDraft(container) {
+  return goalDrafts.has(container) ? goalDrafts.get(container) : null;
+}
+
+/**
+ * 目標継続日数の選択 UI を構築する（プリセット＋自由入力、innerHTML 不使用）。
+ * @param {HTMLElement} container
+ * @param {number|null} current
+ */
+function buildGoalPicker(container, current) {
+  let draft = current == null ? null : Number(current);
+  goalDrafts.set(container, draft);
+  container.replaceChildren();
+
+  const presets = [
+    [7, "7日"],
+    [14, "14日"],
+    [21, "21日"],
+    [30, "30日"],
+    [null, "無期限"],
+  ];
+  const btnRow = el("div", { class: "goal-presets" });
+  const numInput = el("input", {
+    type: "number",
+    min: "1",
+    max: "365",
+    placeholder: "日数(1〜365)",
+    class: "goal-input",
+  });
+
+  function refresh() {
+    goalDrafts.set(container, draft);
+    for (const b of btnRow.children) {
+      const v = b.dataset.val === "null" ? null : Number(b.dataset.val);
+      b.classList.toggle("is-selected", v === draft);
+    }
+    // 自由入力欄は、プリセット外の値のときのみ値を表示。
+    const isPreset = presets.some(([v]) => v === draft);
+    numInput.value = draft != null && !isPreset ? String(draft) : numInput.value;
+  }
+
+  for (const [val, label] of presets) {
+    const b = el("button", {
+      type: "button",
+      class: "goal-preset-btn",
+      text: label,
+      "data-val": val === null ? "null" : String(val),
+      onClick: () => {
+        draft = val;
+        if (val === null) numInput.value = "";
+        refresh();
+      },
+    });
+    btnRow.appendChild(b);
+  }
+
+  numInput.addEventListener("input", () => {
+    const raw = numInput.value.trim();
+    if (raw === "") return; // 空は無視（プリセット選択を尊重）
+    const n = Number(raw);
+    draft = Number.isInteger(n) ? n : NaN; // 不正値は NaN にして送信時に弾く
+    for (const b of btnRow.children) b.classList.remove("is-selected");
+    goalDrafts.set(container, draft);
+  });
+
+  container.appendChild(btnRow);
+  container.appendChild(numInput);
+  refresh();
+}
+
+/** ルーム上部の目標進捗バー＋達成バッジを描画する（innerHTML 不使用）。 */
+function renderGoalProgress() {
+  const box = $("#goalProgress");
+  box.replaceChildren();
+  const goalDays = state.room.goalDays ?? null;
+  if (goalDays == null) {
+    box.hidden = true; // 無期限はスッキリ非表示（ストリークのみ）
+    return;
+  }
+  box.hidden = false;
+  const streak = Number(state.room.solidarityStreak || 0);
+  const remaining = Math.max(0, goalDays - streak);
+  const reached = streak >= goalDays;
+  const pct = Math.min(100, Math.round((streak / goalDays) * 100));
+
+  const label = el("div", { class: "goal-label" }, [
+    el("span", { text: `連帯ストリーク ${streak} / ${goalDays}日` }),
+    el("span", { class: "muted", text: reached ? "目標達成" : `あと${remaining}日` }),
+  ]);
+  const fill = el("div", { class: "goal-bar-fill" });
+  fill.style.width = `${pct}%`;
+  const bar = el("div", { class: "goal-bar" }, [fill]);
+  box.appendChild(label);
+  box.appendChild(bar);
+  if (reached) {
+    box.appendChild(el("div", { class: "goal-badge", text: `🎉 ${goalDays}日目標を達成！` }));
   }
 }
 
@@ -603,10 +708,17 @@ function renderDiscord(isOwner) {
   setText("#webhookStatus", state.room.webhookConfigured
     ? `設定済み（${state.room.webhookTail}）` : "未設定");
 
+  // 目標継続日数ピッカー（現在値で初期化）。
+  buildGoalPicker($("#settingsGoal"), state.room.goalDays ?? null);
+
   // owner 以外は編集不可。
   ["#webhookInput", "#notifyToggle", "#remindToggle", "#blurToggle",
    "#saveWebhookBtn", "#deleteWebhookBtn", "#testWebhookBtn"].forEach((sel) => {
     $(sel).disabled = !isOwner;
+  });
+  // 目標ピッカーの操作要素も owner 以外は無効化。
+  $$("#settingsGoal button, #settingsGoal input").forEach((elm) => {
+    elm.disabled = !isOwner;
   });
 }
 
@@ -641,11 +753,16 @@ function wireModals() {
   // 作成
   $("#crSubmit").addEventListener("click", async () => {
     try {
+      const goalDays = getGoalDraft($("#crGoal"));
+      if (goalDays != null && !Number.isInteger(goalDays)) {
+        return modalError("createRoom", "目標継続日数は 1〜365 の整数で入力してください");
+      }
       const room = await repo.createRoom({
         roomName: $("#crName").value.trim(),
         ownerDisplayName: $("#crDisplay").value.trim(),
         passcode: $("#crPass").value,
         avatar: getAvatarDraft($("#crAvatar")),
+        goalDays,
       });
       closeModal();
       await enterRoom(room.roomId);
@@ -746,10 +863,15 @@ function wireModals() {
   // Discord 保存系
   $("#saveWebhookBtn").addEventListener("click", async () => {
     try {
+      const goalDays = getGoalDraft($("#settingsGoal"));
+      if (goalDays != null && !Number.isInteger(goalDays)) {
+        return toast("目標継続日数は 1〜365 の整数で入力してください", true);
+      }
       await repo.updateSettings(state.roomId, {
         notifyEnabled: $("#notifyToggle").checked,
         remindEnabled: $("#remindToggle").checked,
         blurEnabled: $("#blurToggle").checked,
+        goalDays,
       });
       const url = $("#webhookInput").value.trim();
       if (url) await repo.putWebhook(state.roomId, url);

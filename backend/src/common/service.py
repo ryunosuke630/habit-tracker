@@ -40,9 +40,12 @@ def public_room(meta: dict, members: list[dict]) -> dict:
             "blurEnabled": bool(meta.get("blurEnabled")),
             "notifyEnabled": bool(meta.get("notifyEnabled")),
             "remindEnabled": bool(meta.get("remindEnabled")),
+            "goalDays": meta.get("goalDays"),
         },
         "webhookConfigured": bool(meta.get("webhookUrl")),
         "webhookTail": validate.mask_webhook_tail(meta.get("webhookUrl")) if meta.get("webhookUrl") else "",
+        # 目標継続日数（null=無期限）。Embed ビルダーが room.goalDays を参照する。
+        "goalDays": meta.get("goalDays"),
         "solidarityStreak": int(meta.get("solidarityStreak", 0)),
         "members": [public_member(m) for m in members],
     }
@@ -152,6 +155,9 @@ def create_room(body: dict) -> dict:
         raise validation_error("ルーム名と表示名は必須です")
     if not validate.validate_passcode(passcode):
         raise validation_error("パスコードは4桁の数字です")
+    goal_days = body.get("goalDays")
+    if not validate.validate_goal_days(goal_days):
+        raise validation_error("目標継続日数は 1〜365 の整数、または無期限（null）にしてください")
 
     room_id = auth.generate_id("r")
     invite_token = auth.generate_invite_token()
@@ -162,6 +168,7 @@ def create_room(body: dict) -> dict:
         "PK": db.pk(room_id), "SK": "META",
         "roomId": room_id, "name": name, "inviteToken": invite_token,
         "blurEnabled": False, "notifyEnabled": True, "remindEnabled": True,
+        "goalDays": validate.normalize_goal_days(goal_days),
         "webhookUrl": "", "solidarityStreak": 0, "createdAt": iso_utc(),
         "GSI1PK": f"TOKEN#{invite_token}", "GSI1SK": f"ROOM#{room_id}",
         "GSI2PK": "ACTIVE", "GSI2SK": f"ROOM#{room_id}",
@@ -410,6 +417,10 @@ def update_settings(room_id: str, member_token: str | None, settings: dict) -> d
     for key in ("blurEnabled", "notifyEnabled", "remindEnabled"):
         if key in settings:
             updates[key] = bool(settings[key])
+    if "goalDays" in settings:
+        if not validate.validate_goal_days(settings["goalDays"]):
+            raise validation_error("目標継続日数は 1〜365 の整数、または無期限（null）にしてください")
+        updates["goalDays"] = validate.normalize_goal_days(settings["goalDays"])
     if updates:
         db.update_attributes(room_id, "META", updates)
     return get_room(room_id)

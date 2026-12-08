@@ -132,3 +132,29 @@ def sanitize_avatar(avatar):
     if atype == "image":
         return {"type": "image", "image": avatar["image"]}
     return None
+
+
+# ---------- 目標継続日数（goalDays）----------
+GOAL_DAYS_MIN = 1
+GOAL_DAYS_MAX = 365
+
+
+def validate_goal_days(value) -> bool:
+    """目標継続日数が妥当か検証する。
+
+    許可: None（無期限）、または 1〜365 の整数。
+    拒否: 0 以下 / 小数 / 文字列 / 366 以上 / bool。
+    """
+    if value is None:
+        return True
+    # bool は int のサブクラスだが目標日数としては不正。
+    if isinstance(value, bool):
+        return False
+    if not isinstance(value, int):
+        return False
+    return GOAL_DAYS_MIN <= value <= GOAL_DAYS_MAX
+
+
+def normalize_goal_days(value):
+    """検証済みの goalDays を保存用に正規化する（None か int）。"""
+    return None if value is None else int(value)

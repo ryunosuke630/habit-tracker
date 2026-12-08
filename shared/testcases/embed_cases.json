@@ -118,6 +118,59 @@
       "expect": {
         "respectsLimits": true
       }
+    },
+    {
+      "name": "目標日数ありの全員達成（進捗 5/30・あと25日を表示）",
+      "builder": "all_done",
+      "input": {
+        "room": {"roomId": "r1", "name": "朝活部", "inviteToken": "t_abc", "solidarityStreak": 5, "goalDays": 30},
+        "result": {
+          "date": "2026-12-08",
+          "status": "all_done",
+          "streakAfter": 5,
+          "doneMembers": ["たろう"],
+          "skippedMembers": [],
+          "incompleteMembers": []
+        }
+      },
+      "expect": {
+        "color": 2278750,
+        "anyTextContains": ["5 / 30日", "あと25日"],
+        "respectsLimits": true
+      }
+    },
+    {
+      "name": "ちょうど目標日数を達成した全員達成（祝福文言）",
+      "builder": "all_done",
+      "input": {
+        "room": {"roomId": "r1", "name": "朝活部", "inviteToken": "t_abc", "solidarityStreak": 30, "goalDays": 30},
+        "result": {
+          "date": "2026-12-08",
+          "status": "all_done",
+          "streakAfter": 30,
+          "doneMembers": ["たろう"],
+          "skippedMembers": [],
+          "incompleteMembers": []
+        }
+      },
+      "expect": {
+        "anyTextContains": ["30日目標を達成", "おめでとう"],
+        "respectsLimits": true
+      }
+    },
+    {
+      "name": "目標日数ありのリマインド（現ストリークの進捗を表示）",
+      "builder": "reminder",
+      "input": {
+        "room": {"roomId": "r1", "name": "朝活部", "inviteToken": "t_abc", "solidarityStreak": 3, "goalDays": 30},
+        "date": "2026-12-08",
+        "incompleteMembers": [{"displayName": "はなこ", "missingHabits": ["読書"]}]
+      },
+      "expect": {
+        "color": 16096779,
+        "anyTextContains": ["3 / 30日", "あと27日", "はなこ"],
+        "respectsLimits": true
+      }
     }
   ]
 }

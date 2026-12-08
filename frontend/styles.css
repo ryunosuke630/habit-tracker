@@ -1075,3 +1075,89 @@ pre {
   font-size: 13px;
   color: var(--muted);
 }
+
+/* ============ 目標継続日数ピッカー ============ */
+.goal-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.goal-presets {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.goal-preset-btn {
+  flex: 1 1 auto;
+  min-width: 56px;
+  padding: 9px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+}
+.goal-preset-btn:active {
+  transform: scale(0.97);
+}
+.goal-preset-btn.is-selected {
+  background: var(--accent);
+  color: #fff;
+  border-color: transparent;
+}
+.goal-preset-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.goal-input {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============ ルーム上部の目標進捗 ============ */
+.goal-progress {
+  width: 100%;
+  max-width: 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+}
+.goal-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+.goal-label .muted {
+  font-size: 11px;
+  font-weight: 600;
+}
+.goal-bar {
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.goal-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--accent-bright));
+  transition: width 0.5s var(--ease);
+}
+.goal-badge {
+  align-self: center;
+  margin-top: 2px;
+  padding: 5px 14px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #047857;
+  background: var(--done-soft);
+  border-radius: var(--radius-pill);
+}

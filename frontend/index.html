@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>habilog</title>
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <!-- ヘッダ -->
@@ -46,6 +46,7 @@
             連帯ストリーク <strong id="streakValue">0</strong> 日 ／
             締め切りまで <strong id="countdown">--:--:--</strong>
           </div>
+          <div id="goalProgress" class="goal-progress" hidden></div>
         </div>
         <div class="room-head-actions">
           <button id="copyInviteBtn" class="btn btn-ghost">招待リンクをコピー</button>
@@ -112,6 +113,7 @@
             <label><input type="checkbox" id="remindToggle" /> 23:00 追い込みリマインド</label>
             <label><input type="checkbox" id="blurToggle" /> BeReal風ぼかし（必須達成までメモをぼかす）</label>
           </div>
+          <div class="form-row"><label>目標継続日数（オーナーのみ）</label><div id="settingsGoal" class="goal-picker"></div></div>
           <div class="btn-row">
             <button id="saveWebhookBtn" class="btn btn-primary btn-small">保存</button>
             <button id="deleteWebhookBtn" class="btn btn-ghost btn-small">削除</button>
@@ -137,6 +139,7 @@
         <div class="form-row"><label>ルーム名</label><input id="crName" type="text" /></div>
         <div class="form-row"><label>あなたの表示名</label><input id="crDisplay" type="text" /></div>
         <div class="form-row"><label>4桁パスコード</label><input id="crPass" type="password" inputmode="numeric" maxlength="4" /></div>
+        <div class="form-row"><label>目標継続日数</label><div id="crGoal" class="goal-picker"></div></div>
         <div class="form-row"><label>アイコン</label><div id="crAvatar" class="avatar-editor"></div></div>
         <p class="form-error" data-error></p>
         <div class="btn-row"><button id="crSubmit" class="btn btn-primary">作成</button></div>
@@ -237,6 +240,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="src/js/app.js?v=3"></script>
+  <script type="module" src="src/js/app.js?v=4"></script>
 </body>
 </html>

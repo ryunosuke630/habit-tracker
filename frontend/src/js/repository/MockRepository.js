@@ -11,6 +11,8 @@ import {
   validateHabitTarget,
   validateAvatar,
   sanitizeAvatar,
+  validateGoalDays,
+  normalizeGoalDays,
 } from "../core/validate.js";
 import {
   buildAllDoneEmbed,
@@ -125,6 +127,8 @@ export class MockRepository extends Repository {
       settings: { ...room.settings },
       webhookConfigured: Boolean(room.webhookUrl),
       webhookTail: room.webhookUrl ? maskWebhookTail(room.webhookUrl) : "",
+      // 目標継続日数（null=無期限）。Embed ビルダーが room.goalDays を参照する。
+      goalDays: room.settings.goalDays ?? null,
       solidarityStreak: room.solidarityStreak,
       members: Object.values(room.members).map((m) => ({
         memberId: m.memberId,
@@ -136,12 +140,15 @@ export class MockRepository extends Repository {
   }
 
   // ---------- ルーム ----------
-  async createRoom({ roomName, ownerDisplayName, passcode, avatar }) {
+  async createRoom({ roomName, ownerDisplayName, passcode, avatar, goalDays }) {
     if (!roomName || !ownerDisplayName) {
       throw new RepoError("VALIDATION_ERROR", "ルーム名と表示名は必須です", 400);
     }
     if (!validatePasscode(passcode)) {
       throw new RepoError("VALIDATION_ERROR", "パスコードは4桁の数字です", 400);
+    }
+    if (!validateGoalDays(goalDays)) {
+      throw new RepoError("VALIDATION_ERROR", "目標継続日数は 1〜365 の整数、または無期限（null）にしてください", 400);
     }
     const db = this._read();
     const roomId = rid("r");
@@ -159,7 +166,10 @@ export class MockRepository extends Repository {
     const { token, tokenHash } = await this._issueToken(member);
     db.rooms[roomId] = {
       roomId, name: roomName, inviteToken,
-      settings: { blurEnabled: false, notifyEnabled: true, remindEnabled: true },
+      settings: {
+        blurEnabled: false, notifyEnabled: true, remindEnabled: true,
+        goalDays: normalizeGoalDays(goalDays ?? null),
+      },
       webhookUrl: "",
       solidarityStreak: 0,
       members: { [memberId]: member },
@@ -424,6 +434,12 @@ export class MockRepository extends Repository {
     const room = this._room(db, roomId);
     for (const key of ["blurEnabled", "notifyEnabled", "remindEnabled"]) {
       if (key in settings) room.settings[key] = Boolean(settings[key]);
+    }
+    if ("goalDays" in settings) {
+      if (!validateGoalDays(settings.goalDays)) {
+        throw new RepoError("VALIDATION_ERROR", "目標継続日数は 1〜365 の整数、または無期限（null）にしてください", 400);
+      }
+      room.settings.goalDays = normalizeGoalDays(settings.goalDays);
     }
     this._write(db);
     return this._publicRoom(room);

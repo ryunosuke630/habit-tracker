@@ -43,6 +43,32 @@ function footerOf(room) {
   return { text: name ? `${APP_NAME} ・ ${name}` : APP_NAME };
 }
 
+/**
+ * 目標進捗を算出する。goalDays が null/undefined（無期限）なら null。
+ * バックエンド embed.py の goal_progress と同一仕様。
+ */
+export function goalProgress(streak, goalDays) {
+  if (goalDays == null) return null;
+  const s = Number(streak || 0);
+  const goal = Number(goalDays);
+  return {
+    goalDays: goal,
+    streak: s,
+    remaining: Math.max(0, goal - s),
+    reached: s >= goal,
+  };
+}
+
+/** 目標進捗を表す説明文の 1 行（無期限なら空文字）。 */
+function goalLine(room, streak) {
+  const prog = goalProgress(streak, room.goalDays);
+  if (!prog) return "";
+  if (prog.reached) {
+    return `🎯 目標 **${prog.goalDays}日** 達成中（${prog.streak} / ${prog.goalDays}日）`;
+  }
+  return `🎯 目標進捗 **${prog.streak} / ${prog.goalDays}日**（あと${prog.remaining}日）`;
+}
+
 export function embedTextLength(embed) {
   let total = (embed.title || "").length + (embed.description || "").length;
   total += ((embed.footer && embed.footer.text) || "").length;
@@ -109,9 +135,20 @@ export function buildAllDoneEmbed(room, result) {
     });
   }
 
+  const lines = [`グループ連帯ストリーク **${streak}日** 継続中 🔥`];
+  const gl = goalLine(room, streak);
+  if (gl) {
+    lines.push(gl);
+    const prog = goalProgress(streak, room.goalDays);
+    if (prog && prog.streak === prog.goalDays) {
+      lines.push(`🎉 ${prog.goalDays}日目標を達成しました！おめでとう！`);
+    }
+  }
+  lines.push(`[ルームを開く](${roomUrl(room)})`);
+
   return enforceLimits({
     title: `✅ 全員達成！（${date}）`,
-    description: `グループ連帯ストリーク **${streak}日** 継続中 🔥\n[ルームを開く](${roomUrl(room)})`,
+    description: lines.join("\n"),
     color: COLOR_ALL_DONE,
     fields,
     footer: footerOf(room),
@@ -144,9 +181,13 @@ export function buildIncompleteEmbed(room, result) {
 
 export function buildReminderEmbed(room, date, incompleteMembers) {
   const names = (incompleteMembers || []).map((m) => m.displayName || "");
+  const lines = ["00:00（JST）の締め切りまであと1時間です。"];
+  const gl = goalLine(room, room.solidarityStreak || 0);
+  if (gl) lines.push(gl);
+  lines.push(`[ルームを開く](${roomUrl(room)})`);
   return enforceLimits({
     title: `⏰ 残り1時間！（${date}）`,
-    description: `00:00（JST）の締め切りまであと1時間です。\n[ルームを開く](${roomUrl(room)})`,
+    description: lines.join("\n"),
     color: COLOR_REMINDER,
     fields: [summarizeMembersField("まだ未達成のメンバー", names)],
     footer: footerOf(room),

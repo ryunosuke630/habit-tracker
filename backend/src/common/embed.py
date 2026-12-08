@@ -53,6 +53,36 @@ def _footer(room: dict) -> dict:
     return {"text": text}
 
 
+def goal_progress(streak, goal_days):
+    """目標進捗を算出する。goal_days が None（無期限）なら None を返す。
+
+    返り値: {"goalDays", "streak", "remaining", "reached"}
+    - remaining: 目標までの残り日数（0 以上）
+    - reached:   streak が目標日数以上か
+    """
+    if goal_days is None:
+        return None
+    streak = int(streak or 0)
+    goal = int(goal_days)
+    remaining = max(0, goal - streak)
+    return {
+        "goalDays": goal,
+        "streak": streak,
+        "remaining": remaining,
+        "reached": streak >= goal,
+    }
+
+
+def _goal_line(room: dict, streak) -> str:
+    """目標進捗を表す説明文の 1 行を返す（無期限なら空文字）。"""
+    prog = goal_progress(streak, room.get("goalDays"))
+    if not prog:
+        return ""
+    if prog["reached"]:
+        return f"🎯 目標 **{prog['goalDays']}日** 達成中（{prog['streak']} / {prog['goalDays']}日）"
+    return f"🎯 目標進捗 **{prog['streak']} / {prog['goalDays']}日**（あと{prog['remaining']}日）"
+
+
 def _embed_text_length(embed: dict) -> int:
     """embed 内の全テキスト長の合計（Discord の 6000 文字制限の計算対象）。"""
     total = len(embed.get("title", "")) + len(embed.get("description", ""))
@@ -132,9 +162,19 @@ def build_all_done_embed(room: dict, result: dict) -> dict:
             }
         )
 
+    lines = [f"グループ連帯ストリーク **{streak}日** 継続中 🔥"]
+    goal_line = _goal_line(room, streak)
+    if goal_line:
+        lines.append(goal_line)
+        prog = goal_progress(streak, room.get("goalDays"))
+        # ちょうど目標日数を達成した日は祝福の文言を添える。
+        if prog and prog["streak"] == prog["goalDays"]:
+            lines.append(f"🎉 {prog['goalDays']}日目標を達成しました！おめでとう！")
+    lines.append(f"[ルームを開く]({_room_url(room)})")
+
     embed = {
         "title": f"✅ 全員達成！（{date}）",
-        "description": f"グループ連帯ストリーク **{streak}日** 継続中 🔥\n[ルームを開く]({_room_url(room)})",
+        "description": "\n".join(lines),
         "color": COLOR_ALL_DONE,
         "fields": fields,
         "footer": _footer(room),
@@ -173,10 +213,15 @@ def build_incomplete_embed(room: dict, result: dict) -> dict:
 def build_reminder_embed(room: dict, date: str, incomplete_members: list[dict]) -> dict:
     """23:00 リマインドの Embed（黄）。未達成メンバー名を明記。"""
     names = [m.get("displayName", "") for m in incomplete_members]
+    lines = ["00:00（JST）の締め切りまであと1時間です。"]
+    # リマインド時点の現ストリークに対する目標進捗を添える。
+    goal_line = _goal_line(room, room.get("solidarityStreak", 0))
+    if goal_line:
+        lines.append(goal_line)
+    lines.append(f"[ルームを開く]({_room_url(room)})")
     embed = {
         "title": f"⏰ 残り1時間！（{date}）",
-        "description": "00:00（JST）の締め切りまであと1時間です。\n"
-        f"[ルームを開く]({_room_url(room)})",
+        "description": "\n".join(lines),
         "color": COLOR_REMINDER,
         "fields": [_summarize_members_field("まだ未達成のメンバー", names)],
         "footer": _footer(room),
