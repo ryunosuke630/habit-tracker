@@ -26,6 +26,9 @@ COLOR_TEST = 0x3B82F6  # 青（テスト用）
 # フロントのルームURL基底（通知の「ルームへのリンク」用）。環境で差し替え可能。
 ROOM_URL_BASE = "https://example.com/"
 
+# アプリ名（ブランディング統一）。Embed フッターに表記する。
+APP_NAME = "habilog"
+
 
 def truncate(text: str, limit: int) -> str:
     """text を limit 文字以内に収める。超過時は末尾を … に置換。"""
@@ -41,6 +44,13 @@ def truncate(text: str, limit: int) -> str:
 def _room_url(room: dict) -> str:
     token = room.get("inviteToken", "")
     return f"{ROOM_URL_BASE}?room={token}"
+
+
+def _footer(room: dict) -> dict:
+    """Embed フッター: アプリ名（habilog）＋ルーム名を表記する。"""
+    name = room.get("name", "")
+    text = f"{APP_NAME} ・ {name}" if name else APP_NAME
+    return {"text": text}
 
 
 def _embed_text_length(embed: dict) -> int:
@@ -127,7 +137,7 @@ def build_all_done_embed(room: dict, result: dict) -> dict:
         "description": f"グループ連帯ストリーク **{streak}日** 継続中 🔥\n[ルームを開く]({_room_url(room)})",
         "color": COLOR_ALL_DONE,
         "fields": fields,
-        "footer": {"text": room.get("name", "")},
+        "footer": _footer(room),
     }
     return _enforce_limits(embed)
 
@@ -155,7 +165,7 @@ def build_incomplete_embed(room: dict, result: dict) -> dict:
         f"[ルームを開く]({_room_url(room)})",
         "color": COLOR_INCOMPLETE,
         "fields": fields,
-        "footer": {"text": room.get("name", "")},
+        "footer": _footer(room),
     }
     return _enforce_limits(embed)
 
@@ -169,7 +179,7 @@ def build_reminder_embed(room: dict, date: str, incomplete_members: list[dict]) 
         f"[ルームを開く]({_room_url(room)})",
         "color": COLOR_REMINDER,
         "fields": [_summarize_members_field("まだ未達成のメンバー", names)],
-        "footer": {"text": room.get("name", "")},
+        "footer": _footer(room),
     }
     return _enforce_limits(embed)
 
@@ -181,7 +191,7 @@ def build_test_embed(room: dict) -> dict:
         "description": f"「{room.get('name', '')}」の Discord 連携は正常です。\n"
         f"[ルームを開く]({_room_url(room)})",
         "color": COLOR_TEST,
-        "footer": {"text": room.get("name", "")},
+        "footer": _footer(room),
     }
     return _enforce_limits(embed)
 

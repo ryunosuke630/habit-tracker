@@ -15,6 +15,9 @@ export const COLOR_INCOMPLETE = 0xef4444; // 赤
 export const COLOR_REMINDER = 0xf59e0b; // 黄
 export const COLOR_TEST = 0x3b82f6; // 青
 
+// アプリ名（ブランディング統一）。Embed フッターに表記する。
+export const APP_NAME = "habilog";
+
 export let ROOM_URL_BASE = "https://example.com/";
 
 /** ルームURL基底を差し替える（Mock プレビュー時に実URLへ合わせる）。 */
@@ -32,6 +35,12 @@ export function truncate(text, limit) {
 
 function roomUrl(room) {
   return `${ROOM_URL_BASE}?room=${room.inviteToken || ""}`;
+}
+
+/** Embed フッター: アプリ名（habilog）＋ルーム名。 */
+function footerOf(room) {
+  const name = room.name || "";
+  return { text: name ? `${APP_NAME} ・ ${name}` : APP_NAME };
 }
 
 export function embedTextLength(embed) {
@@ -105,7 +114,7 @@ export function buildAllDoneEmbed(room, result) {
     description: `グループ連帯ストリーク **${streak}日** 継続中 🔥\n[ルームを開く](${roomUrl(room)})`,
     color: COLOR_ALL_DONE,
     fields,
-    footer: { text: room.name || "" },
+    footer: footerOf(room),
   });
 }
 
@@ -129,7 +138,7 @@ export function buildIncompleteEmbed(room, result) {
     description: `連帯ストリークは **0 にリセット** されました。\n[ルームを開く](${roomUrl(room)})`,
     color: COLOR_INCOMPLETE,
     fields,
-    footer: { text: room.name || "" },
+    footer: footerOf(room),
   });
 }
 
@@ -140,7 +149,7 @@ export function buildReminderEmbed(room, date, incompleteMembers) {
     description: `00:00（JST）の締め切りまであと1時間です。\n[ルームを開く](${roomUrl(room)})`,
     color: COLOR_REMINDER,
     fields: [summarizeMembersField("まだ未達成のメンバー", names)],
-    footer: { text: room.name || "" },
+    footer: footerOf(room),
   });
 }
 
@@ -149,7 +158,7 @@ export function buildTestEmbed(room) {
     title: "🔔 テスト通知",
     description: `「${room.name || ""}」の Discord 連携は正常です。\n[ルームを開く](${roomUrl(room)})`,
     color: COLOR_TEST,
-    footer: { text: room.name || "" },
+    footer: footerOf(room),
   });
 }
 

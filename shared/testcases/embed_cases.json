@@ -27,7 +27,7 @@
       "expect": {
         "color": 2278750,
         "titleContains": "2026-12-08",
-        "anyTextContains": ["7", "じろう", "出張のため"],
+        "anyTextContains": ["7", "じろう", "出張のため", "habilog"],
         "respectsLimits": true
       }
     },
