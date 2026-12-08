@@ -165,15 +165,33 @@ function renderCompare() {
     if (judged.status === "all_done") {
       pillClass = "status-pill status-done";
       pillText = requiredHabits.length === 0 ? "必須なし" : "達成";
+      card.classList.add("is-done");
     } else {
       pillClass = "status-pill status-incomplete";
       pillText = "未達成";
+      card.classList.add("is-incomplete");
     }
 
-    card.appendChild(el("h3", { text: m.displayName }));
+    // 上段: 丸いイニシャルアバター ＋ 名前 ＋ 達成バッジ（SNSフィード風）
+    const avatar = el("div", { class: "avatar", text: initialOf(m.displayName) });
+    avatar.style.background = avatarColor(m.displayName);
     card.appendChild(
-      el("div", { class: "member-status" }, [el("span", { class: pillClass, text: pillText })])
+      el("div", { class: "member-card-top" }, [
+        avatar,
+        el("div", { class: "who" }, [el("h3", { text: m.displayName })]),
+        el("div", { class: "member-status" }, [el("span", { class: pillClass, text: pillText })]),
+      ])
     );
+
+    // 必須習慣の達成率プログレスバー
+    const total = requiredHabits.length;
+    const doneCount = requiredHabits.filter((h) =>
+      h.type === "number" ? Number(h.value || 0) >= Number(h.target || 0) : Boolean(h.done)
+    ).length;
+    const rate = total === 0 ? 100 : Math.round((doneCount / total) * 100);
+    const fill = el("div", { class: "progress-fill" });
+    fill.style.width = `${rate}%`;
+    card.appendChild(el("div", { class: "progress" }, [fill]));
 
     for (const h of m.habits) {
       const row = document.createElement("div");
@@ -218,8 +236,13 @@ function renderMine() {
   const locked = isTodayLocked();
   for (const h of mine) {
     const e = state.entries[`${session.memberId}:${h.habitId}`] || {};
+    const achieved = h.type === "number"
+      ? Number(e.value || 0) >= Number(h.target || 0) && e.value != null
+      : Boolean(e.done);
     const item = document.createElement("div");
-    item.className = "habit-item" + (h.archived ? " archived" : "");
+    item.className = "habit-item"
+      + (h.archived ? " archived" : "")
+      + (!h.archived && achieved ? " is-done" : "");
 
     const titleChildren = [
       el("strong", { text: h.name }),
@@ -605,6 +628,23 @@ function handleError(e) {
     return;
   }
   toast(e.message || "エラーが発生しました", true);
+}
+
+/** 表示名から 1 文字のイニシャル（アバター用）を取り出す。 */
+function initialOf(name) {
+  const trimmed = (name || "").trim();
+  // Unicode 対応: サロゲートペアを考慮して先頭 1 文字。
+  return trimmed ? Array.from(trimmed)[0].toUpperCase() : "?";
+}
+
+/** 表示名から安定した HSL 色（アバター背景）を生成する。 */
+function avatarColor(name) {
+  let hash = 0;
+  for (const ch of String(name || "")) {
+    hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  }
+  const hue = hash % 360;
+  return `hsl(${hue} 42% 30%)`;
 }
 
 
