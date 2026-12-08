@@ -107,4 +107,9 @@ export class ApiRepository extends Repository {
 
   updateAvatar(roomId, avatar) { return this._req("PATCH", `/rooms/${roomId}/members/me/avatar`, { body: { avatar }, roomId }); }
   resetAvatar(roomId) { return this._req("DELETE", `/rooms/${roomId}/members/me/avatar`, { roomId }); }
+
+  getReactions(roomId, date) { return this._req("GET", `/rooms/${roomId}/reactions?date=${date}`, { roomId }); }
+  toggleReaction(roomId, date, payload) { return this._req("PUT", `/rooms/${roomId}/reactions?date=${date}`, { body: payload, roomId }); }
+  pokeMember(roomId, payload) { return this._req("POST", `/rooms/${roomId}/pokes`, { body: payload, roomId }); }
+  listPokes(roomId, date) { return this._req("GET", `/rooms/${roomId}/pokes?date=${date}`, { roomId }); }
 }

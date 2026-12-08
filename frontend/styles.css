@@ -1238,3 +1238,73 @@ pre {
   border-radius: var(--radius-sm);
   text-align: center;
 }
+
+/* ============ リアクション & つつく ============ */
+.reaction-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.reaction-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: transform 0.12s var(--ease), background 0.15s var(--ease),
+    border-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+.reaction-pill:active {
+  transform: scale(0.92);
+}
+.reaction-pill:disabled {
+  cursor: default;
+  opacity: 0.8;
+}
+/* 自分が押したスタンプは水色ハイライト */
+.reaction-pill.is-mine {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.reaction-pill .r-emoji {
+  font-size: 15px;
+  line-height: 1;
+}
+.reaction-pill .r-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.poke-btn {
+  margin-left: auto;
+  padding: 6px 12px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  color: var(--warn);
+  background: var(--warn-soft);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: transform 0.12s var(--ease), filter 0.15s var(--ease);
+}
+.poke-btn:active {
+  transform: scale(0.95);
+}
+.poke-btn.is-done {
+  color: var(--muted);
+  background: var(--surface-3);
+  border-color: var(--border);
+  cursor: default;
+}

@@ -37,6 +37,15 @@ class FakeDb:
     def sk_result(self, date):
         return f"RESULT#{date}"
 
+    def sk_reaction(self, date, target, frm, emoji):
+        return f"REACTION#{date}#{target}#{frm}#{emoji}"
+
+    def sk_reaction_prefix(self, date):
+        return f"REACTION#{date}#"
+
+    def sk_poke(self, date, frm, target):
+        return f"POKE#{date}#{frm}#{target}"
+
     # --- 操作 ---
     def put_item(self, item):
         self.items[(item["PK"], item["SK"])] = dict(item)

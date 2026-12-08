@@ -16,7 +16,7 @@ import {
   AVATAR_COLOR_MAP,
   AVATAR_EMOJIS,
 } from "./ui/avatar.js";
-import { AVATAR_COLORS, habitAppliesOn, validateDaysOfWeek } from "./core/validate.js";
+import { AVATAR_COLORS, habitAppliesOn, validateDaysOfWeek, REACTION_EMOJIS } from "./core/validate.js";
 
 const repo = getRepository();
 
@@ -112,6 +112,16 @@ async function refreshRoom() {
   const session = repo.getSession(state.roomId);
   const isViewer = !session;
   const isOwner = session && session.role === "owner";
+
+  // リアクション集計（閲覧可）と、自分が当日つついた相手（認証時のみ）。
+  state.reactions = await repo.getReactions(state.roomId, state.today);
+  state.pokedTargets = [];
+  if (session) {
+    try {
+      const pk = await repo.listPokes(state.roomId, state.today);
+      state.pokedTargets = pk.pokedTargets || [];
+    } catch (_) { state.pokedTargets = []; }
+  }
 
   setText("#roomName", state.room.name);
   setText("#streakValue", state.room.solidarityStreak);
@@ -236,8 +246,81 @@ function renderCompare() {
         card.appendChild(el("div", { class: "habit-mini muted" }, [noteSpan]));
       }
     }
+
+    // リアクション & つつく（カード下部）
+    card.appendChild(renderReactionsBar(m, me));
+
     grid.appendChild(card);
   }
+}
+
+/** メンバーカード下部のリアクションバー（ピル）＋つつくボタンを生成する。 */
+function renderReactionsBar(member, me) {
+  const bar = el("div", { class: "reaction-bar" });
+  const mine = state.reactions[member.memberId] || {};
+
+  for (const emoji of REACTION_EMOJIS) {
+    const froms = mine[emoji] || [];
+    const count = froms.length;
+    const iReacted = me && froms.includes(me);
+    const pill = el("button", {
+      type: "button",
+      class: "reaction-pill" + (iReacted ? " is-mine" : ""),
+      "aria-pressed": iReacted ? "true" : "false",
+    }, [
+      el("span", { class: "r-emoji", text: emoji }),
+      count > 0 ? el("span", { class: "r-count", text: String(count) }) : null,
+    ]);
+    // 閲覧モードはトグル不可（押下時に 403 が返るため UI でも無効化）。
+    if (!me) {
+      pill.disabled = true;
+    } else {
+      pill.addEventListener("click", () => toggleReaction(member.memberId, emoji));
+    }
+    bar.appendChild(pill);
+  }
+
+  // つつくボタン: 自分自身・達成済み・閲覧・確定ロック後は出さない。
+  const judged = judgeRoom({ streakBefore: 0, date: state.today, members: [member] });
+  const isOther = me && member.memberId !== me;
+  const incomplete = judged.status !== "all_done";
+  const locked = isTodayLocked();
+  if (isOther && incomplete && !locked) {
+    const already = state.pokedTargets.includes(member.memberId);
+    const pokeBtn = el("button", {
+      type: "button",
+      class: "poke-btn" + (already ? " is-done" : ""),
+      text: already ? "つつき済み" : "👀 つつく",
+    });
+    pokeBtn.disabled = already;
+    if (!already) {
+      pokeBtn.addEventListener("click", () => pokeMember(member.memberId));
+    }
+    bar.appendChild(pokeBtn);
+  }
+  return bar;
+}
+
+async function toggleReaction(targetMemberId, emoji) {
+  try {
+    const res = await repo.toggleReaction(state.roomId, state.today, { targetMemberId, emoji });
+    state.reactions = res.reactions;
+    renderCompare();
+  } catch (e) { handleError(e); }
+}
+
+async function pokeMember(targetMemberId) {
+  try {
+    const res = await repo.pokeMember(state.roomId, { targetMemberId, date: state.today });
+    state.pokedTargets.push(targetMemberId);
+    renderCompare();
+    if (res.preview) {
+      showPreview(res.preview);
+      toast("つつきました（Mock: プレビュー表示）");
+    } else {
+      toast("つつきました！");
+    }
+  } catch (e) { handleError(e); }
 }
 
 // ---------- タブ: 自分の習慣 ----------

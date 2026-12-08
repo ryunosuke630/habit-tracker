@@ -31,6 +31,10 @@ ROUTES = [
     ("GET", r"^/rooms/(?P<roomId>[^/]+)/entries$"),
     ("PUT", r"^/rooms/(?P<roomId>[^/]+)/entries/(?P<habitId>[^/]+)$"),
     ("POST", r"^/rooms/(?P<roomId>[^/]+)/skips$"),
+    ("GET", r"^/rooms/(?P<roomId>[^/]+)/reactions$"),
+    ("PUT", r"^/rooms/(?P<roomId>[^/]+)/reactions$"),
+    ("POST", r"^/rooms/(?P<roomId>[^/]+)/pokes$"),
+    ("GET", r"^/rooms/(?P<roomId>[^/]+)/pokes$"),
     ("GET", r"^/rooms/(?P<roomId>[^/]+)/results$"),
     ("GET", r"^/rooms/(?P<roomId>[^/]+)/analytics$"),
     ("PATCH", r"^/rooms/(?P<roomId>[^/]+)/settings$"),
@@ -115,6 +119,16 @@ def _dispatch(method, path, headers, qs, body):
     # スキップ
     if (mm := match("POST", r"^/rooms/(?P<roomId>[^/]+)/skips$")):
         return 201, service.create_skip(mm.group("roomId"), token, body)
+
+    # リアクション / つつく
+    if (mm := match("GET", r"^/rooms/(?P<roomId>[^/]+)/reactions$")):
+        return 200, service.get_reactions(mm.group("roomId"), date)
+    if (mm := match("PUT", r"^/rooms/(?P<roomId>[^/]+)/reactions$")):
+        return 200, service.toggle_reaction(mm.group("roomId"), token, date, body)
+    if (mm := match("POST", r"^/rooms/(?P<roomId>[^/]+)/pokes$")):
+        return 200, service.poke_member(mm.group("roomId"), token, body)
+    if (mm := match("GET", r"^/rooms/(?P<roomId>[^/]+)/pokes$")):
+        return 200, service.list_pokes(mm.group("roomId"), token, date)
 
     # 結果・分析
     if (mm := match("GET", r"^/rooms/(?P<roomId>[^/]+)/results$")):

@@ -76,6 +76,15 @@ export class Repository {
   /** 本人のアバターをデフォルトへリセットする。 */
   async resetAvatar(roomId) { throw new Error("not implemented"); }
 
+  /** 当日のリアクション集計を取得する（閲覧可）。 */
+  async getReactions(roomId, date) { throw new Error("not implemented"); }
+  /** 自分のリアクションをトグルする。 */
+  async toggleReaction(roomId, date, payload) { throw new Error("not implemented"); }
+  /** 未達の相手をつつく（Discord 送信）。 */
+  async pokeMember(roomId, payload) { throw new Error("not implemented"); }
+  /** 自分が当日つついた相手一覧。 */
+  async listPokes(roomId, date) { throw new Error("not implemented"); }
+
   // --- セッション（roomId ごとに保持）---
   /** @returns {Session|null} */
   getSession(roomId) { throw new Error("not implemented"); }

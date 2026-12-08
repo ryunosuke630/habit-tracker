@@ -8,7 +8,7 @@ DB アクセスは db モジュール経由のため、テストでは db の関
 from __future__ import annotations
 
 from . import auth, db, validate
-from .dates import iso_utc, jst_date_str, month_of_date
+from .dates import iso_utc, jst_date_str, month_of_date, seconds_until_jst_midnight
 from .responses import (
     ApiError,
     forbidden,
@@ -529,3 +529,137 @@ def reset_passcode(room_id: str, member_token: str | None, target_member_id: str
     for t in db.query_prefix(room_id, f"TOKEN#{target_member_id}#"):
         db.delete_item(room_id, db.sk_token(target_member_id, t["tokenId"]))
     return {"memberId": target_member_id, "tempPasscode": temp}
+
+
+# ---------- リアクション / つつく ----------
+def _member_missing_required_count(room_id: str, target_member_id: str, date: str) -> int:
+    """対象メンバーの、その日に未達の必須習慣数を返す（曜日フィルタ適用）。"""
+    from .validate import habit_applies_on
+
+    habits = [
+        h for h in db.query_prefix(room_id, "HABIT#")
+        if h["memberId"] == target_member_id and h.get("required") and not h.get("archived")
+        and habit_applies_on(h, date)
+    ]
+    entries = db.query_prefix(room_id, f"ENTRY#{date}#")
+    emap = {f"{e['memberId']}:{e['habitId']}": e for e in entries}
+    missing = 0
+    for h in habits:
+        e = emap.get(f"{target_member_id}:{h['habitId']}", {})
+        if h["type"] == "number":
+            try:
+                ok = float(e.get("value") or 0) >= float(h.get("target") or 0)
+            except (TypeError, ValueError):
+                ok = False
+        else:
+            ok = bool(e.get("done"))
+        if not ok:
+            missing += 1
+    return missing
+
+
+def get_reactions(room_id: str, date: str) -> dict:
+    """当日の全リアクションを対象メンバー別・絵文字別に集計して返す（閲覧可）。
+
+    返り値: { targetMemberId: { emoji: [fromMemberId, ...] } }
+    """
+    _get_meta(room_id)
+    out: dict = {}
+    for item in db.query_prefix(room_id, db.sk_reaction_prefix(date)):
+        # SK = REACTION#<date>#<target>#<from>#<emoji>
+        parts = item["SK"].split("#")
+        if len(parts) < 5:
+            continue
+        target, frm, emoji = parts[2], parts[3], parts[4]
+        out.setdefault(target, {}).setdefault(emoji, []).append(frm)
+    return out
+
+
+def toggle_reaction(room_id: str, member_token: str | None, date: str, body: dict) -> dict:
+    """自分のリアクションをトグルする（押す／取り消す）。確定ロック後も可。"""
+    member = _authenticate(room_id, member_token)
+    target_member_id = body.get("targetMemberId")
+    emoji = body.get("emoji")
+    if not validate.is_valid_reaction_emoji(emoji):
+        raise validation_error("使用できない絵文字です")
+    if not target_member_id or not db.get_item(room_id, db.sk_member(target_member_id)):
+        raise not_found("対象メンバーが存在しません")
+
+    sk = db.sk_reaction(date, target_member_id, member["memberId"], emoji)
+    existing = db.get_item(room_id, sk)
+    if existing:
+        db.delete_item(room_id, sk)
+        active = False
+    else:
+        db.put_item({
+            "PK": db.pk(room_id), "SK": sk,
+            "date": date, "targetMemberId": target_member_id,
+            "fromMemberId": member["memberId"], "emoji": emoji, "createdAt": iso_utc(),
+        })
+        active = True
+    return {"active": active, "reactions": get_reactions(room_id, date)}
+
+
+def poke_member(room_id: str, member_token: str | None, body: dict) -> dict:
+    """未達の他メンバーをつつく（Discord へ催促 Embed を送信）。1日1回制限。"""
+    from .embed import build_payload, build_poke_embed
+    from batch.notify import DiscordSendError, send_discord
+
+    member = _authenticate(room_id, member_token)
+    target_member_id = body.get("targetMemberId")
+    date = body.get("date") or jst_date_str()
+
+    # 自分自身は不可。
+    if target_member_id == member["memberId"]:
+        raise validation_error("自分自身はつつけません")
+    target = db.get_item(room_id, db.sk_member(target_member_id))
+    if not target:
+        raise not_found("対象メンバーが存在しません")
+
+    # 確定ロック後は不可。
+    result = db.get_item(room_id, db.sk_result(date))
+    if result and result.get("locked"):
+        raise locked()
+
+    # 達成済み（未達0件）は不可。
+    missing = _member_missing_required_count(room_id, target_member_id, date)
+    if missing <= 0:
+        raise ApiError(409, "ALREADY_DONE", "相手はすでに達成済みです")
+
+    # Webhook 未設定は案内。
+    meta = _get_meta(room_id)
+    if not meta.get("webhookUrl"):
+        raise ApiError(400, "WEBHOOK_NOT_CONFIGURED", "Webhook未設定のため送信できません")
+
+    # 1日1回制限（同一送信者→同一相手）。条件付き put で重複を弾く。
+    poke_sk = db.sk_poke(date, member["memberId"], target_member_id)
+    created = db.put_item_if_absent({
+        "PK": db.pk(room_id), "SK": poke_sk,
+        "date": date, "fromMemberId": member["memberId"],
+        "targetMemberId": target_member_id, "createdAt": iso_utc(),
+    })
+    if not created:
+        raise ApiError(429, "POKE_LIMIT", "今日はこの相手を既につつきました")
+
+    # Discord 送信。
+    room_pub = public_room(meta, _get_members(room_id))
+    payload = build_payload(build_poke_embed(
+        room_pub, member["displayName"], target["displayName"], date,
+        seconds_until_jst_midnight(), missing,
+    ))
+    try:
+        send_discord(meta["webhookUrl"], payload)
+        return {"poked": True, "sent": True}
+    except DiscordSendError as e:
+        # 送信失敗でも「つつき済み」は維持（連打防止）。状態を記録。
+        db.update_attributes(room_id, poke_sk, {"sendError": e.reason[:200]})
+        raise ApiError(502, "DISCORD_SEND_FAILED", f"Discord 送信に失敗しました: {e.reason}")
+
+
+def list_pokes(room_id: str, member_token: str | None, date: str) -> dict:
+    """自分が当日つついた相手の一覧（ボタンの「つつき済み」表示用）。"""
+    member = _authenticate(room_id, member_token)
+    targets = []
+    for p in db.query_prefix(room_id, f"POKE#{date}#{member['memberId']}#"):
+        targets.append(p["targetMemberId"])
+    return {"pokedTargets": targets}

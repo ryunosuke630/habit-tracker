@@ -15,16 +15,19 @@ import {
   normalizeGoalDays,
   validateDaysOfWeek,
   normalizeDaysOfWeek,
+  isValidReactionEmoji,
+  habitAppliesOn,
 } from "../core/validate.js";
 import {
   buildAllDoneEmbed,
   buildIncompleteEmbed,
   buildReminderEmbed,
   buildTestEmbed,
+  buildPokeEmbed,
   buildPayload,
   setRoomUrlBase,
 } from "../core/embed.js";
-import { jstDateStr, jstMonthStr, monthOfDate, isoUtc } from "../core/date.js";
+import { jstDateStr, jstMonthStr, monthOfDate, isoUtc, secondsUntilJstMidnight } from "../core/date.js";
 import { hashPasscode, verifyPasscode, hashToken } from "../core/hash.js";
 
 const DB_KEY = "hst:db";
@@ -176,6 +179,7 @@ export class MockRepository extends Repository {
       solidarityStreak: 0,
       members: { [memberId]: member },
       habits: {}, entries: {}, skips: {}, results: {},
+      reactions: {}, pokes: {},
       createdAt: nowIso(),
     };
     this._write(db);
@@ -574,6 +578,112 @@ export class MockRepository extends Repository {
     room.members[s.memberId].avatar = null;
     this._write(db);
     return { avatar: null };
+  }
+
+  // ---------- リアクション / つつく ----------
+  _missingRequiredCount(room, targetMemberId, date) {
+    const entries = room.entries[date] || {};
+    const habits = Object.values(room.habits).filter(
+      (h) => h.memberId === targetMemberId && h.required && !h.archived && habitAppliesOn(h, date)
+    );
+    let missing = 0;
+    for (const h of habits) {
+      const e = entries[`${targetMemberId}:${h.habitId}`] || {};
+      const ok = h.type === "number"
+        ? Number(e.value || 0) >= Number(h.target || 0)
+        : Boolean(e.done);
+      if (!ok) missing += 1;
+    }
+    return missing;
+  }
+
+  _aggregateReactions(room, date) {
+    // reactions は { "<date>#<target>#<from>#<emoji>": true } で保持。
+    const out = {};
+    for (const key of Object.keys(room.reactions || {})) {
+      const [d, target, frm, emoji] = key.split("#");
+      if (d !== date) continue;
+      out[target] = out[target] || {};
+      out[target][emoji] = out[target][emoji] || [];
+      out[target][emoji].push(frm);
+    }
+    return out;
+  }
+
+  async getReactions(roomId, date) {
+    const db = this._read();
+    const room = this._room(db, roomId);
+    return this._aggregateReactions(room, date);
+  }
+
+  async toggleReaction(roomId, date, { targetMemberId, emoji }) {
+    const s = this._requireSession(roomId);
+    if (!isValidReactionEmoji(emoji)) {
+      throw new RepoError("VALIDATION_ERROR", "使用できない絵文字です", 400);
+    }
+    const db = this._read();
+    const room = this._room(db, roomId);
+    if (!room.members[targetMemberId]) {
+      throw new RepoError("NOT_FOUND", "対象メンバーが存在しません", 404);
+    }
+    room.reactions = room.reactions || {};
+    const key = `${date}#${targetMemberId}#${s.memberId}#${emoji}`;
+    let active;
+    if (room.reactions[key]) {
+      delete room.reactions[key];
+      active = false;
+    } else {
+      room.reactions[key] = true;
+      active = true;
+    }
+    this._write(db);
+    return { active, reactions: this._aggregateReactions(room, date) };
+  }
+
+  async pokeMember(roomId, { targetMemberId, date = jstDateStr() }) {
+    const s = this._requireSession(roomId);
+    const db = this._read();
+    const room = this._room(db, roomId);
+    if (targetMemberId === s.memberId) {
+      throw new RepoError("VALIDATION_ERROR", "自分自身はつつけません", 400);
+    }
+    const target = room.members[targetMemberId];
+    if (!target) throw new RepoError("NOT_FOUND", "対象メンバーが存在しません", 404);
+    if (room.results[date] && room.results[date].locked) {
+      throw new RepoError("LOCKED", "この日付は確定済みのため操作できません", 409);
+    }
+    const missing = this._missingRequiredCount(room, targetMemberId, date);
+    if (missing <= 0) {
+      throw new RepoError("ALREADY_DONE", "相手はすでに達成済みです", 409);
+    }
+    if (!room.webhookUrl) {
+      throw new RepoError("WEBHOOK_NOT_CONFIGURED", "Webhook未設定のため送信できません", 400);
+    }
+    // 1日1回制限（同一送信者→同一相手）。
+    room.pokes = room.pokes || {};
+    const pkey = `${date}#${s.memberId}#${targetMemberId}`;
+    if (room.pokes[pkey]) {
+      throw new RepoError("POKE_LIMIT", "今日はこの相手を既につつきました", 429);
+    }
+    room.pokes[pkey] = { createdAt: nowIso() };
+    this._write(db);
+    // Mock: 実送信せず Embed プレビューを返す。
+    const preview = buildPayload(
+      buildPokeEmbed(this._publicRoom(room), s.displayName, target.displayName, date,
+        secondsUntilJstMidnight(), missing)
+    );
+    return { poked: true, sent: false, preview };
+  }
+
+  async listPokes(roomId, date) {
+    const s = this._requireSession(roomId);
+    const db = this._read();
+    const room = this._room(db, roomId);
+    const prefix = `${date}#${s.memberId}#`;
+    const pokedTargets = Object.keys(room.pokes || {})
+      .filter((k) => k.startsWith(prefix))
+      .map((k) => k.split("#")[2]);
+    return { pokedTargets };
   }
 
   // ---------- Mock デバッグ補助 ----------

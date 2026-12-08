@@ -207,3 +207,13 @@ def habit_applies_on(habit: dict, date_str: str) -> bool:
     if dow is None:
         return True
     return day_index_of(date_str) in dow
+
+
+# ---------- リアクション絵文字 ----------
+# ワンタップリアクションで使える絵文字（これ以外は拒否）。
+REACTION_EMOJIS = ("🔥", "👏", "✨", "💪")
+
+
+def is_valid_reaction_emoji(emoji) -> bool:
+    """リアクション絵文字がプリセットに含まれるか。"""
+    return emoji in REACTION_EMOJIS

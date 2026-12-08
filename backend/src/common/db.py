@@ -65,6 +65,21 @@ def sk_result(date: str) -> str:
     return f"RESULT#{date}"
 
 
+def sk_reaction(date: str, target_member_id: str, from_member_id: str, emoji: str) -> str:
+    """リアクション: 日付・対象メンバー・押した人・絵文字の 4 軸で一意。"""
+    return f"REACTION#{date}#{target_member_id}#{from_member_id}#{emoji}"
+
+
+def sk_reaction_prefix(date: str) -> str:
+    """当日の全リアクション取得用の SK 前方一致。"""
+    return f"REACTION#{date}#"
+
+
+def sk_poke(date: str, from_member_id: str, target_member_id: str) -> str:
+    """つつき: 日付・送信者・相手で一意（1日1回制限に使う）。"""
+    return f"POKE#{date}#{from_member_id}#{target_member_id}"
+
+
 # ---------- 汎用操作 ----------
 def put_item(item: dict) -> None:
     _table().put_item(Item=item)

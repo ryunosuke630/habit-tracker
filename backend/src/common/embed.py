@@ -229,6 +229,24 @@ def build_reminder_embed(room: dict, date: str, incomplete_members: list[dict]) 
     return _enforce_limits(embed)
 
 
+def build_poke_embed(room: dict, from_name: str, target_name: str, date: str,
+                     remaining_seconds: int, missing_count: int) -> dict:
+    """「つつく」の軽い催促 Embed（黄）。送信者→相手、残り時間と未達習慣数を示す。"""
+    hours = max(0, remaining_seconds) // 3600
+    minutes = (max(0, remaining_seconds) % 3600) // 60
+    embed = {
+        "title": f"👀 つつかれました！（{date}）",
+        "description": (
+            f"**{from_name}** さんが **{target_name}** さんをつつきました！\n"
+            f"締め切りまで約 {hours}時間{minutes}分 / 未達の必須習慣 {missing_count}件\n"
+            f"[ルームを開く]({_room_url(room)})"
+        ),
+        "color": COLOR_REMINDER,
+        "footer": _footer(room),
+    }
+    return _enforce_limits(embed)
+
+
 def build_test_embed(room: dict) -> dict:
     """テスト通知の Embed（青）。"""
     embed = {

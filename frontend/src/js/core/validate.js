@@ -146,3 +146,12 @@ export function habitAppliesOn(habit, dateStr) {
   if (dow == null) return true;
   return dow.includes(dayIndexOf(dateStr));
 }
+
+// ---------- リアクション絵文字 ----------
+// バックエンド validate.py と同一。
+export const REACTION_EMOJIS = ["🔥", "👏", "✨", "💪"];
+
+/** リアクション絵文字がプリセットに含まれるか。 */
+export function isValidReactionEmoji(emoji) {
+  return REACTION_EMOJIS.includes(emoji);
+}

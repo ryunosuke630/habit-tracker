@@ -194,6 +194,21 @@ export function buildReminderEmbed(room, date, incompleteMembers) {
   });
 }
 
+export function buildPokeEmbed(room, fromName, targetName, date, remainingSeconds, missingCount) {
+  const rem = Math.max(0, remainingSeconds);
+  const hours = Math.floor(rem / 3600);
+  const minutes = Math.floor((rem % 3600) / 60);
+  return enforceLimits({
+    title: `👀 つつかれました！（${date}）`,
+    description:
+      `**${fromName}** さんが **${targetName}** さんをつつきました！\n` +
+      `締め切りまで約 ${hours}時間${minutes}分 / 未達の必須習慣 ${missingCount}件\n` +
+      `[ルームを開く](${roomUrl(room)})`,
+    color: COLOR_REMINDER,
+    footer: footerOf(room),
+  });
+}
+
 export function buildTestEmbed(room) {
   return enforceLimits({
     title: "🔔 テスト通知",
