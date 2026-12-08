@@ -2,9 +2,21 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>habilog</title>
-  <link rel="stylesheet" href="styles.css?v=6" />
+
+  <!-- PWA（ホーム画面アプリ化。サブパス /habit-tracker/ でも動くよう相対パス） -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#0EA5E9" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="habilog" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <!-- ヘッダ -->
@@ -93,6 +105,17 @@
 
       <!-- 履歴・分析 -->
       <div class="tab-panel" data-panel="history" hidden>
+        <h2>カレンダーヒートマップ</h2>
+        <div id="heatmap" class="heatmap"></div>
+        <div id="heatmapDetail" class="heatmap-detail muted">マスをタップすると詳細が表示されます</div>
+        <div class="heatmap-legend">
+          <span class="muted">少</span>
+          <span class="hm-cell hm-none"></span>
+          <span class="hm-cell hm-partial-1"></span>
+          <span class="hm-cell hm-partial-2"></span>
+          <span class="hm-cell hm-all"></span>
+          <span class="muted">多</span>
+        </div>
         <h2>日次リザルト履歴</h2>
         <div id="historyList" class="history-list"></div>
         <h2>曜日別 全員達成率</h2>
@@ -241,6 +264,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="src/js/app.js?v=6"></script>
+  <script type="module" src="src/js/app.js?v=7"></script>
 </body>
 </html>

@@ -857,6 +857,9 @@ function resultItem(r) {
 // ---------- タブ: 履歴・分析 ----------
 async function renderHistory() {
   const results = await repo.getResults(state.roomId);
+
+  renderHeatmap(results);
+
   const list = $("#historyList");
   list.replaceChildren();
   if (results.length === 0) {
@@ -881,6 +884,80 @@ async function renderHistory() {
       ])
     );
   });
+}
+
+// ---------- カレンダーヒートマップ（草グラフ風）----------
+const WEEKS_IN_HEATMAP = 8;
+
+/** 日次結果からその日の達成レベル（CSS クラス）とツールチップ文言を決める。 */
+function heatLevelOf(result, memberCount) {
+  if (!result) return { cls: "hm-none", label: "記録なし" };
+  if (result.status === "all_done") {
+    return { cls: "hm-all", label: `全員達成（ストリーク${result.streakAfter}日）` };
+  }
+  // 一部達成: 達成＋スキップ人数の比率で淡い水色を 2 段階に分ける。
+  const done = (result.doneMembers || []).length + (result.skippedMembers || []).length;
+  const incomplete = (result.incompleteMembers || []).length;
+  const total = memberCount || done + incomplete || 1;
+  const ratio = total > 0 ? done / total : 0;
+  const cls = ratio >= 0.5 ? "hm-partial-2" : "hm-partial-1";
+  return { cls, label: `一部達成（達成${done}人 / 未達${incomplete}人）` };
+}
+
+/** YYYY-MM-DD を UTC 基準の Date（カレンダー計算用）にする。 */
+function dateFromStr(s) {
+  const [y, m, d] = s.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+function strFromDate(dt) {
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
+}
+
+function renderHeatmap(results) {
+  const box = $("#heatmap");
+  box.replaceChildren();
+  const byDate = {};
+  for (const r of results) byDate[r.date] = r;
+  const memberCount = (state.room.members || []).length;
+
+  // 今日（JST）を含む週の土曜を右端に、過去 WEEKS_IN_HEATMAP 週を並べる。
+  const today = dateFromStr(state.today);
+  // 週は日曜始まり。今日の週の日曜を求める。
+  const todayDow = today.getUTCDay(); // 0=日
+  const thisSunday = new Date(today);
+  thisSunday.setUTCDate(today.getUTCDate() - todayDow);
+  const start = new Date(thisSunday);
+  start.setUTCDate(thisSunday.getUTCDate() - (WEEKS_IN_HEATMAP - 1) * 7);
+
+  const grid = el("div", { class: "hm-grid" });
+  for (let w = 0; w < WEEKS_IN_HEATMAP; w++) {
+    const col = el("div", { class: "hm-col" });
+    for (let d = 0; d < 7; d++) {
+      const cur = new Date(start);
+      cur.setUTCDate(start.getUTCDate() + w * 7 + d);
+      const ds = strFromDate(cur);
+      const future = ds > state.today;
+      const { cls, label } = future
+        ? { cls: "hm-future", label: "" }
+        : heatLevelOf(byDate[ds], memberCount);
+      const cell = el("button", {
+        type: "button",
+        class: `hm-cell ${cls}`,
+        title: future ? ds : `${ds}：${label}`,
+        "aria-label": future ? ds : `${ds} ${label}`,
+      });
+      if (!future) {
+        cell.addEventListener("click", () => {
+          setText("#heatmapDetail", `${ds}：${label}`);
+        });
+      } else {
+        cell.disabled = true;
+      }
+      col.appendChild(cell);
+    }
+    grid.appendChild(col);
+  }
+  box.appendChild(grid);
 }
 
 // ---------- タブ: Discord ----------

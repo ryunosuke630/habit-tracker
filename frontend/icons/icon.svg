@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="habilog">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38BDF8"/>
+      <stop offset="1" stop-color="#0EA5E9"/>
+    </linearGradient>
+  </defs>
+  <!-- 角丸の水色スクエア -->
+  <rect x="0" y="0" width="512" height="512" rx="112" ry="112" fill="url(#g)"/>
+  <!-- 白い草グラフ風の3本バー（habilog の記録イメージ） -->
+  <g fill="#FFFFFF" opacity="0.92">
+    <rect x="150" y="300" width="42" height="70" rx="12"/>
+    <rect x="235" y="250" width="42" height="120" rx="12"/>
+    <rect x="320" y="190" width="42" height="180" rx="12"/>
+  </g>
+  <!-- 白い h ロゴ -->
+  <path d="M150 150 h40 v70 q22 -26 56 -26 q58 0 58 64 v34 h-40 v-30 q0 -32 -30 -32 q-44 0 -44 56 v6 h-40 z"
+        fill="#FFFFFF"/>
+</svg>
