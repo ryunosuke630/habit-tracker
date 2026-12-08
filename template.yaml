@@ -2,7 +2,7 @@ AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: >
   連帯習慣トラッカー（Habit Solidarity Tracker）のバックエンド。
-  HTTP API + Lambda(Python3.12/arm64) + DynamoDB(PROVISIONED) + EventBridge Scheduler。
+  HTTP API + Lambda(Python3.13/arm64) + DynamoDB(PROVISIONED) + EventBridge Scheduler。
   コスト要件: AWS 常時無料枠に収める（PITR無効・固定キャパシティ15/15・Logs14日・スロットリング）。
 
 Parameters:
@@ -20,7 +20,7 @@ Parameters:
 
 Globals:
   Function:
-    Runtime: python3.12
+    Runtime: python3.13
     # コスト最適化: Graviton(arm64)・小メモリ・短タイムアウト。
     Architectures: [arm64]
     MemorySize: 256

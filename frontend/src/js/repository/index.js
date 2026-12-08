@@ -1,7 +1,9 @@
 /**
  * Repository の選択ロジック。config.MODE により Mock / Api を切り替える。
  */
-import { config } from "../config.js";
+// config.js は index.html の ?v= と連動せず芋づる式に読まれるため、
+// バージョンクエリを付けてキャッシュ更新を確実にする（v8: 本番APIモードへ切替）。
+import { config } from "../config.js?v=8";
 import { MockRepository } from "./MockRepository.js";
 import { ApiRepository } from "./ApiRepository.js";
 

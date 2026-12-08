@@ -3,7 +3,7 @@
 友人グループで毎日の習慣を並べて共有し、毎日 **00:00（JST）** に「全員達成したか／未達成メンバーは誰か」を自動判定して、アプリ上での結果発表と **Discord への自動通知**を行う Web アプリです。
 
 - **フロントエンド**: HTML / CSS / Vanilla JS（ES Modules、フレームワーク不使用）
-- **バックエンド**: AWS SAM（API Gateway HTTP API / Lambda Python 3.12 / DynamoDB / EventBridge Scheduler）
+- **バックエンド**: AWS SAM（API Gateway HTTP API / Lambda Python 3.13 / DynamoDB / EventBridge Scheduler）
 - **ローカル開発**: フロントの Repository 層で「Mock モード（LocalStorage）」と「API モード（AWS 接続）」を切替
 - **コスト**: 1 年以上を **AWS 常時無料枠**内で運用できる構成
 

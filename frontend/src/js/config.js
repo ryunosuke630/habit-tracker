@@ -1,7 +1,7 @@
 /**
- * アプリ設定（開発用デフォルト）。
- * Mock モードで即座に画面確認できるようにしてある。
- * 本番/APIモードでは MODE を "api" にし、API_BASE_URL を設定する。
+ * アプリ設定（本番）。
+ * MODE="api" で AWS バックエンドに接続する。
+ * ローカルで Mock を使う場合は MODE を "mock" に切り替える。
  */
 
 /**
@@ -17,8 +17,10 @@ function currentBaseUrl() {
 }
 
 export const config = {
-  MODE: "mock",
-  API_BASE_URL: "https://your-api-id.execute-api.ap-northeast-1.amazonaws.com",
+  // 本番: AWS バックエンドに接続する API モード。
+  MODE: "api",
+  // API Gateway（HTTP API）のベースURL（末尾スラッシュなし）。
+  API_BASE_URL: "https://hwl8y9d25i.execute-api.ap-northeast-1.amazonaws.com",
   // Discord Embed 内「ルームへのリンク」に使うベースURL（サブパス対応）。
   APP_BASE_URL: currentBaseUrl(),
 };
