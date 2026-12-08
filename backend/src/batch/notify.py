@@ -16,6 +16,11 @@ import urllib.request
 # 送信タイムアウト（秒）。
 DISCORD_TIMEOUT_SECONDS = 5
 
+# Discord（Cloudflare）は urllib 既定の User-Agent（python-urllib/x.y）を
+# ブロックして 403 を返すことがあるため、明示的な User-Agent を付与する。
+# Discord の推奨フォーマット: "DiscordBot (<URL>, <version>)"。
+USER_AGENT = "DiscordBot (https://ryunosuke630.github.io/habit-tracker/, 1.0)"
+
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """3xx リダイレクトを一切追従せず例外化するハンドラ。"""
@@ -49,7 +54,11 @@ def send_discord(webhook_url: str, payload: dict) -> None:
         webhook_url,
         data=data,
         method="POST",
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            # Cloudflare の UA ブロック（403）を回避するため明示指定。
+            "User-Agent": USER_AGENT,
+        },
     )
     try:
         with _OPENER.open(req, timeout=DISCORD_TIMEOUT_SECONDS) as resp:
@@ -59,7 +68,19 @@ def send_discord(webhook_url: str, payload: dict) -> None:
                 raise DiscordSendError(f"unexpected status {status}", status)
     except urllib.error.HTTPError as e:
         # 4xx/5xx/リダイレクトブロックはここに来る。
-        raise DiscordSendError(f"HTTP {e.code}: {e.reason}", e.code) from e
+        # 原因切り分けのため、Discord から返ったレスポンス本文もログに出す。
+        body = ""
+        try:
+            raw = e.read()
+            if raw:
+                body = raw.decode("utf-8", errors="replace")[:1000]
+        except Exception:
+            body = "(本文の読み取りに失敗)"
+        print(f"[ERROR] Discord send failed: HTTP {e.code} {e.reason} body={body}")
+        reason = f"HTTP {e.code}: {e.reason}"
+        if body:
+            reason += f" / {body}"
+        raise DiscordSendError(reason, e.code) from e
     except urllib.error.URLError as e:
         # タイムアウト・名前解決失敗・接続不可など。
         raise DiscordSendError(f"URLError: {e.reason}") from e
