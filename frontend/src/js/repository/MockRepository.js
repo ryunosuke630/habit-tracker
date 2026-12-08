@@ -13,6 +13,8 @@ import {
   sanitizeAvatar,
   validateGoalDays,
   normalizeGoalDays,
+  validateDaysOfWeek,
+  normalizeDaysOfWeek,
 } from "../core/validate.js";
 import {
   buildAllDoneEmbed,
@@ -248,6 +250,9 @@ export class MockRepository extends Repository {
     if (!validateHabitTarget(habit.type, habit.target)) {
       throw new RepoError("VALIDATION_ERROR", "数値目標は0より大きい値にしてください", 400);
     }
+    if (!validateDaysOfWeek(habit.daysOfWeek)) {
+      throw new RepoError("VALIDATION_ERROR", "実施曜日は 0〜6 の重複なし配列、または毎日（null）にしてください", 400);
+    }
     const db = this._read();
     const room = this._room(db, roomId);
     const habitId = rid("h");
@@ -255,6 +260,7 @@ export class MockRepository extends Repository {
       habitId, memberId: s.memberId, name: habit.name,
       type: habit.type, required: Boolean(habit.required),
       target: habit.type === "number" ? Number(habit.target) : undefined,
+      daysOfWeek: normalizeDaysOfWeek(habit.daysOfWeek ?? null),
       archived: false, createdAt: nowIso(),
     };
     this._write(db);
@@ -278,6 +284,12 @@ export class MockRepository extends Repository {
         throw new RepoError("VALIDATION_ERROR", "数値目標は0より大きい値にしてください", 400);
       }
       habit.target = Number(patch.target);
+    }
+    if ("daysOfWeek" in patch) {
+      if (!validateDaysOfWeek(patch.daysOfWeek)) {
+        throw new RepoError("VALIDATION_ERROR", "実施曜日は 0〜6 の重複なし配列、または毎日（null）にしてください", 400);
+      }
+      habit.daysOfWeek = normalizeDaysOfWeek(patch.daysOfWeek);
     }
     this._write(db);
     return habit;
@@ -353,6 +365,7 @@ export class MockRepository extends Repository {
           return {
             habitId: h.habitId, name: h.name, type: h.type,
             required: h.required, archived: h.archived, target: h.target,
+            daysOfWeek: h.daysOfWeek ?? null,
             done: e.done, value: e.value,
           };
         });
@@ -362,7 +375,7 @@ export class MockRepository extends Repository {
         habits,
       };
     });
-    return { streakBefore: room.solidarityStreak, members };
+    return { streakBefore: room.solidarityStreak, date, members };
   }
 
   _confirm(room, date) {

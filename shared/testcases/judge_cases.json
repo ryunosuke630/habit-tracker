@@ -3,6 +3,7 @@
   "schema": {
     "input": {
       "streakBefore": "確定前のグループ連帯ストリーク(int)",
+      "date": "対象日 YYYY-MM-DD（任意。曜日指定の判定に使用。未指定なら曜日フィルタなし）",
       "members": [
         {
           "memberId": "識別子",
@@ -16,6 +17,7 @@
               "type": "check | number",
               "required": "必須か(bool)",
               "archived": "アーカイブ済みか(bool)",
+              "daysOfWeek": "実施曜日 [0=日..6=土] の配列、または null（毎日）",
               "target": "数値目標(number型のみ, >0)",
               "done": "チェック達成(bool, check型)",
               "value": "入力値(number, number型)"
@@ -188,6 +190,63 @@
           {"displayName": "たろう", "missingHabits": ["朝ラン"]},
           {"displayName": "じろう", "missingHabits": ["瞑想"]}
         ]
+      }
+    },
+    {
+      "name": "曜日指定: 対象曜日(火=2026-12-08)は未達として判定される",
+      "input": {
+        "streakBefore": 2,
+        "date": "2026-12-08",
+        "members": [
+          {"memberId": "m1", "displayName": "たろう", "skipped": false,
+           "habits": [{"habitId": "h1", "name": "平日ラン", "type": "check", "required": true, "archived": false, "daysOfWeek": [1,2,3,4,5], "done": false}]}
+        ]
+      },
+      "expected": {
+        "status": "has_incomplete",
+        "streakAfter": 0,
+        "doneMembers": [],
+        "skippedMembers": [],
+        "incompleteMembers": [{"displayName": "たろう", "missingHabits": ["平日ラン"]}]
+      }
+    },
+    {
+      "name": "曜日指定: 非対象曜日(日=2026-12-06)は休みとして除外し達成扱い",
+      "input": {
+        "streakBefore": 4,
+        "date": "2026-12-06",
+        "members": [
+          {"memberId": "m1", "displayName": "たろう", "skipped": false,
+           "habits": [{"habitId": "h1", "name": "平日ラン", "type": "check", "required": true, "archived": false, "daysOfWeek": [1,2,3,4,5], "done": false}]}
+        ]
+      },
+      "expected": {
+        "status": "all_done",
+        "streakAfter": 5,
+        "doneMembers": ["たろう"],
+        "skippedMembers": [],
+        "incompleteMembers": []
+      }
+    },
+    {
+      "name": "曜日指定混在: 対象曜日の習慣のみ判定（非対象は無視）",
+      "input": {
+        "streakBefore": 0,
+        "date": "2026-12-06",
+        "members": [
+          {"memberId": "m1", "displayName": "たろう", "skipped": false,
+           "habits": [
+             {"habitId": "h1", "name": "平日ラン", "type": "check", "required": true, "archived": false, "daysOfWeek": [1,2,3,4,5], "done": false},
+             {"habitId": "h2", "name": "日曜掃除", "type": "check", "required": true, "archived": false, "daysOfWeek": [0], "done": true}
+           ]}
+        ]
+      },
+      "expected": {
+        "status": "all_done",
+        "streakAfter": 1,
+        "doneMembers": ["たろう"],
+        "skippedMembers": [],
+        "incompleteMembers": []
       }
     }
   ]

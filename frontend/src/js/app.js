@@ -16,7 +16,7 @@ import {
   AVATAR_COLOR_MAP,
   AVATAR_EMOJIS,
 } from "./ui/avatar.js";
-import { AVATAR_COLORS } from "./core/validate.js";
+import { AVATAR_COLORS, habitAppliesOn, validateDaysOfWeek } from "./core/validate.js";
 
 const repo = getRepository();
 
@@ -163,6 +163,7 @@ function renderCompare() {
   if (state.room.settings.blurEnabled && me) {
     const myJudge = judgeRoom({
       streakBefore: 0,
+      date: state.today,
       members: membersWithStatus().filter((m) => m.memberId === me),
     });
     blurOthers = myJudge.status !== "all_done";
@@ -171,8 +172,11 @@ function renderCompare() {
   for (const m of membersWithStatus()) {
     const card = document.createElement("div");
     card.className = "member-card";
-    const requiredHabits = m.habits.filter((h) => h.required);
-    const judged = judgeRoom({ streakBefore: 0, members: [m] });
+    // 今日が対象の必須習慣だけを進捗・達成の対象にする（対象外=休みは除外）。
+    const requiredHabits = m.habits.filter(
+      (h) => h.required && habitAppliesOn(h, state.today)
+    );
+    const judged = judgeRoom({ streakBefore: 0, date: state.today, members: [m] });
     let pillClass, pillText;
     if (judged.status === "all_done") {
       pillClass = "status-pill status-done";
@@ -204,14 +208,22 @@ function renderCompare() {
     card.appendChild(el("div", { class: "progress" }, [fill]));
 
     for (const h of m.habits) {
+      const applies = habitAppliesOn(h, state.today);
       const row = document.createElement("div");
-      row.className = "habit-mini";
+      row.className = "habit-mini" + (applies ? "" : " habit-off");
       const left = document.createElement("span");
       const ok = h.type === "number" ? Number(h.value || 0) >= Number(h.target || 0) : Boolean(h.done);
-      left.textContent = `${ok ? "✅" : "⬜"} ${h.name}${h.required ? "" : "（任意）"}`;
+      // 対象外（休み）は達成/未達の判定を出さず「休み」表示にする。
+      left.textContent = applies
+        ? `${ok ? "✅" : "⬜"} ${h.name}${h.required ? "" : "（任意）"}`
+        : `🛌 ${h.name}`;
       const right = document.createElement("span");
       right.className = "muted";
-      right.textContent = h.type === "number" ? `${h.value || 0}/${h.target}` : "";
+      if (!applies) {
+        right.textContent = "休み";
+      } else {
+        right.textContent = h.type === "number" ? `${h.value || 0}/${h.target}` : "";
+      }
       row.appendChild(left);
       row.appendChild(right);
       card.appendChild(row);
@@ -249,10 +261,12 @@ function renderMine() {
     const achieved = h.type === "number"
       ? Number(e.value || 0) >= Number(h.target || 0) && e.value != null
       : Boolean(e.done);
+    const appliesToday = habitAppliesOn(h, state.today);
     const item = document.createElement("div");
     item.className = "habit-item"
       + (h.archived ? " archived" : "")
-      + (!h.archived && achieved ? " is-done" : "");
+      + (!h.archived && !appliesToday ? " habit-off" : "")
+      + (!h.archived && appliesToday && achieved ? " is-done" : "");
 
     const titleChildren = [
       el("strong", { text: h.name }),
@@ -260,6 +274,8 @@ function renderMine() {
       el("span", { class: `tag ${h.required ? "required" : ""}`, text: h.required ? "必須" : "任意" }),
       document.createTextNode(" "),
       el("span", { class: "tag", text: h.type === "number" ? "数値" : "チェック" }),
+      document.createTextNode(" "),
+      el("span", { class: "tag", text: daysOfWeekLabel(h.daysOfWeek) }),
     ];
     if (h.archived) {
       titleChildren.push(document.createTextNode(" "));
@@ -271,7 +287,12 @@ function renderMine() {
     ]);
     item.appendChild(head);
 
-    if (!h.archived) {
+    // 今日が対象外（休み）なら、記録 UI の代わりに休み表示にする。
+    if (!h.archived && !appliesToday) {
+      item.appendChild(el("div", { class: "habit-rest", text: "🛌 今日はお休みの曜日です" }));
+    }
+
+    if (!h.archived && appliesToday) {
       const controls = document.createElement("div");
       controls.className = "habit-controls";
       if (h.type === "check") {
@@ -364,6 +385,86 @@ async function renderResults() {
   for (const r of state._results) {
     board.appendChild(resultItem(r));
   }
+}
+
+// ---------- 実施曜日ピッカー ----------
+const DOW_LABELS = ["日", "月", "火", "水", "木", "金", "土"];
+const dowDrafts = new WeakMap();
+
+/** daysOfWeek（null=毎日 / 配列）を短い日本語ラベルにする。 */
+function daysOfWeekLabel(dow) {
+  if (dow == null) return "毎日";
+  const set = new Set(dow);
+  if (set.size === 7) return "毎日";
+  if (set.size === 5 && [1, 2, 3, 4, 5].every((d) => set.has(d))) return "平日";
+  if (set.size === 2 && set.has(0) && set.has(6)) return "土日";
+  return [...dow].sort((a, b) => a - b).map((d) => DOW_LABELS[d]).join("");
+}
+
+/** 現在の選択（null=毎日 / 整数配列）を取得する。 */
+function getDowDraft(container) {
+  return dowDrafts.has(container) ? dowDrafts.get(container) : null;
+}
+
+/**
+ * 実施曜日の選択 UI を構築する（プリセット＋日〜土トグル、innerHTML 不使用）。
+ * 内部状態: null=毎日、または選択済み曜日の Set。
+ */
+function buildDowPicker(container, current) {
+  // null（毎日）は「全曜日選択」と同義として扱い、保存時に全選択なら null 化する。
+  let selected = new Set(current == null ? [0, 1, 2, 3, 4, 5, 6] : current);
+  container.replaceChildren();
+
+  const presetRow = el("div", { class: "dow-presets" });
+  const toggleRow = el("div", { class: "dow-toggles" });
+
+  function commit() {
+    // 全曜日選択は「毎日（null）」として保存。空は不可なので毎日にフォールバック。
+    if (selected.size === 0) selected = new Set([0, 1, 2, 3, 4, 5, 6]);
+    const arr = [...selected].sort((a, b) => a - b);
+    dowDrafts.set(container, arr.length === 7 ? null : arr);
+    for (const b of toggleRow.children) {
+      b.classList.toggle("is-selected", selected.has(Number(b.dataset.dow)));
+    }
+  }
+
+  const presets = [
+    ["毎日", [0, 1, 2, 3, 4, 5, 6]],
+    ["平日", [1, 2, 3, 4, 5]],
+    ["土日", [0, 6]],
+  ];
+  for (const [label, days] of presets) {
+    presetRow.appendChild(
+      el("button", {
+        type: "button",
+        class: "dow-preset-btn",
+        text: label,
+        onClick: () => {
+          selected = new Set(days);
+          commit();
+        },
+      })
+    );
+  }
+
+  for (let d = 0; d < 7; d++) {
+    const b = el("button", {
+      type: "button",
+      class: "dow-toggle",
+      text: DOW_LABELS[d],
+      "data-dow": String(d),
+      onClick: () => {
+        if (selected.has(d)) selected.delete(d);
+        else selected.add(d);
+        commit();
+      },
+    });
+    toggleRow.appendChild(b);
+  }
+
+  container.appendChild(presetRow);
+  container.appendChild(toggleRow);
+  commit();
 }
 
 // ---------- 目標継続日数ピッカー ----------
@@ -904,21 +1005,29 @@ function openHabitModal(habit) {
   $("#hbArchive").hidden = !habit;
   // 種類は編集時は変更不可にする（記録整合のため）。
   $("#hbType").disabled = Boolean(habit);
+  // 実施曜日ピッカー（既定は毎日）。
+  buildDowPicker($("#hbDays"), habit ? (habit.daysOfWeek ?? null) : null);
   openModal("habit");
 }
 
 async function saveHabit() {
+  const daysOfWeek = getDowDraft($("#hbDays"));
+  if (!validateDaysOfWeek(daysOfWeek)) {
+    return modalError("habit", "実施する曜日を1つ以上選んでください");
+  }
   const payload = {
     name: $("#hbName").value.trim(),
     type: $("#hbType").value,
     target: $("#hbType").value === "number" ? Number($("#hbTarget").value) : undefined,
     required: $("#hbRequired").checked,
+    daysOfWeek,
   };
   if (!payload.name) return modalError("habit", "習慣名を入力してください");
   try {
     if (state.editingHabitId) {
       await repo.updateHabit(state.roomId, state.editingHabitId, {
         name: payload.name, required: payload.required, target: payload.target,
+        daysOfWeek: payload.daysOfWeek,
       });
     } else {
       await repo.createHabit(state.roomId, payload);

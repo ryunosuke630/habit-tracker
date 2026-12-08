@@ -70,6 +70,8 @@ def public_habit(h: dict) -> dict:
         "required": bool(h["required"]),
         "archived": bool(h.get("archived")),
         "target": h.get("target"),
+        # 実施曜日（null=毎日 / 0=日〜6=土 の配列）。
+        "daysOfWeek": h.get("daysOfWeek"),
     }
 
 
@@ -265,12 +267,15 @@ def create_habit(room_id: str, member_token: str | None, body: dict) -> dict:
         raise validation_error("習慣名と種類（check/number）は必須です")
     if not validate.validate_habit_target(htype, body.get("target")):
         raise validation_error("数値目標は0より大きい値にしてください")
+    if not validate.validate_days_of_week(body.get("daysOfWeek")):
+        raise validation_error("実施曜日は 0〜6 の重複なし配列、または毎日（null）にしてください")
     habit_id = auth.generate_id("h")
     item = {
         "PK": db.pk(room_id), "SK": db.sk_habit(member["memberId"], habit_id),
         "habitId": habit_id, "memberId": member["memberId"], "name": name,
         "type": htype, "required": bool(body.get("required", True)),
         "target": int(body["target"]) if htype == "number" else None,
+        "daysOfWeek": validate.normalize_days_of_week(body.get("daysOfWeek")),
         "archived": False, "createdAt": iso_utc(),
     }
     db.put_item(item)
@@ -293,6 +298,10 @@ def update_habit(room_id: str, member_token: str | None, habit_id: str, patch: d
         if not validate.validate_habit_target("number", patch["target"]):
             raise validation_error("数値目標は0より大きい値にしてください")
         updates["target"] = int(patch["target"])
+    if "daysOfWeek" in patch:
+        if not validate.validate_days_of_week(patch["daysOfWeek"]):
+            raise validation_error("実施曜日は 0〜6 の重複なし配列、または毎日（null）にしてください")
+        updates["daysOfWeek"] = validate.normalize_days_of_week(patch["daysOfWeek"])
     if updates:
         db.update_attributes(room_id, db.sk_habit(member["memberId"], habit_id), updates)
         habit.update(updates)

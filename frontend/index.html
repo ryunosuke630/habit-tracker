@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>habilog</title>
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 </head>
 <body>
   <!-- ヘッダ -->
@@ -181,6 +181,7 @@
           <select id="hbType"><option value="check">チェック型</option><option value="number">数値目標型</option></select>
         </div>
         <div class="form-row" id="hbTargetRow" hidden><label>目標値（0より大きい）</label><input id="hbTarget" type="number" min="1" /></div>
+        <div class="form-row"><label>実施する曜日</label><div id="hbDays" class="dow-picker"></div></div>
         <div class="form-row"><label><input type="checkbox" id="hbRequired" checked /> 必須タスクにする</label></div>
         <p class="form-error" data-error></p>
         <div class="btn-row">
@@ -240,6 +241,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="src/js/app.js?v=4"></script>
+  <script type="module" src="src/js/app.js?v=5"></script>
 </body>
 </html>

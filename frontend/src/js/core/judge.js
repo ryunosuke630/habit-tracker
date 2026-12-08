@@ -3,8 +3,15 @@
  * バックエンドの common/judge.py と同一仕様。純粋関数。
  */
 
-function requiredHabits(member) {
-  return (member.habits || []).filter((h) => h.required && !h.archived);
+import { habitAppliesOn } from "./validate.js";
+
+/** アーカイブ外・必須・（date 指定時は）その日が対象曜日の習慣を返す。 */
+function requiredHabits(member, date) {
+  return (member.habits || []).filter((h) => {
+    if (!h.required || h.archived) return false;
+    if (date != null && !habitAppliesOn(h, date)) return false; // 対象外（休み）は除外
+    return true;
+  });
 }
 
 function isHabitDone(habit) {
@@ -17,18 +24,20 @@ function isHabitDone(habit) {
   return Boolean(habit.done);
 }
 
-function missingRequiredHabits(member) {
-  return requiredHabits(member)
+function missingRequiredHabits(member, date) {
+  return requiredHabits(member, date)
     .filter((h) => !isHabitDone(h))
     .map((h) => h.name || "");
 }
 
 /**
  * ルームの当日判定を行い DailyResult 相当のオブジェクトを返す。
- * @param {{streakBefore:number, members:Array}} roomInput
+ * @param {{streakBefore:number, date?:string, members:Array}} roomInput
+ *   date（YYYY-MM-DD）を与えると daysOfWeek に従い対象外の習慣を判定から除外する。
  */
 export function judgeRoom(roomInput) {
   const streakBefore = Number(roomInput.streakBefore || 0);
+  const date = roomInput.date ?? null;
   const members = roomInput.members || [];
 
   const doneMembers = [];
@@ -43,7 +52,7 @@ export function judgeRoom(roomInput) {
       continue;
     }
 
-    const missing = missingRequiredHabits(member);
+    const missing = missingRequiredHabits(member, date);
     if (missing.length > 0) {
       incompleteMembers.push({ displayName: name, missingHabits: missing });
     } else {

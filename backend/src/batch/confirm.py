@@ -39,6 +39,7 @@ def _build_judge_input(room_id: str, date: str, streak_before: int) -> dict:
                     "habitId": h["habitId"], "name": h["name"], "type": h["type"],
                     "required": bool(h["required"]), "archived": bool(h.get("archived")),
                     "target": h.get("target"), "done": e.get("done"), "value": e.get("value"),
+                    "daysOfWeek": h.get("daysOfWeek"),
                 }
             )
         skip = skip_map.get(mid)
@@ -49,7 +50,7 @@ def _build_judge_input(room_id: str, date: str, streak_before: int) -> dict:
                 "habits": mh,
             }
         )
-    return {"streakBefore": streak_before, "members": member_inputs}
+    return {"streakBefore": streak_before, "date": date, "members": member_inputs}
 
 
 def confirm_room(meta: dict, date: str) -> dict | None:

@@ -158,3 +158,52 @@ def validate_goal_days(value) -> bool:
 def normalize_goal_days(value):
     """検証済みの goalDays を保存用に正規化する（None か int）。"""
     return None if value is None else int(value)
+
+
+# ---------- 習慣の実施曜日（daysOfWeek）----------
+# 0=日曜 〜 6=土曜。None/省略は「毎日」。
+def validate_days_of_week(value) -> bool:
+    """実施曜日の配列が妥当か検証する。
+
+    許可: None（毎日）、または 0〜6 の整数からなる重複なしの非空配列。
+    拒否: 空配列 / 範囲外 / 重複 / 小数 / 文字列 / bool を含む。
+    """
+    if value is None:
+        return True
+    if not isinstance(value, list) or len(value) == 0:
+        return False
+    seen = set()
+    for d in value:
+        if isinstance(d, bool) or not isinstance(d, int):
+            return False
+        if d < 0 or d > 6:
+            return False
+        if d in seen:
+            return False
+        seen.add(d)
+    return True
+
+
+def normalize_days_of_week(value):
+    """検証済みの daysOfWeek を保存用に正規化（None か、昇順整数配列）。"""
+    if value is None:
+        return None
+    return sorted(int(d) for d in value)
+
+
+def day_index_of(date_str: str) -> int:
+    """``YYYY-MM-DD`` の曜日を 0=日曜 … 6=土曜 で返す（daysOfWeek 判定用）。"""
+    y, m, d = (int(x) for x in date_str.split("-"))
+    # ツェラーの公式に依らず、Python の date.weekday()（月=0..日=6）から変換。
+    from datetime import date as _date
+
+    monday0 = _date(y, m, d).weekday()  # 月=0 … 日=6
+    return (monday0 + 1) % 7  # 日=0 … 土=6
+
+
+def habit_applies_on(habit: dict, date_str: str) -> bool:
+    """習慣がその日付に「対象」か（daysOfWeek 未指定なら常に対象）。"""
+    dow = habit.get("daysOfWeek")
+    if dow is None:
+        return True
+    return day_index_of(date_str) in dow

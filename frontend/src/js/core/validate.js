@@ -109,3 +109,40 @@ export function validateGoalDays(value) {
 export function normalizeGoalDays(value) {
   return value == null ? null : Math.trunc(value);
 }
+
+// ---------- 習慣の実施曜日（daysOfWeek）----------
+// 0=日曜 〜 6=土曜。null/省略は「毎日」。バックエンド validate.py と同一仕様。
+
+/** 実施曜日の配列が妥当か。null（毎日）、または 0〜6 の重複なし非空配列のみ許可。 */
+export function validateDaysOfWeek(value) {
+  if (value == null) return true;
+  if (!Array.isArray(value) || value.length === 0) return false;
+  const seen = new Set();
+  for (const d of value) {
+    if (typeof d === "boolean" || !Number.isInteger(d)) return false;
+    if (d < 0 || d > 6) return false;
+    if (seen.has(d)) return false;
+    seen.add(d);
+  }
+  return true;
+}
+
+/** 検証済み daysOfWeek を保存用に正規化（null か昇順整数配列）。 */
+export function normalizeDaysOfWeek(value) {
+  if (value == null) return null;
+  return [...value].map((d) => Math.trunc(d)).sort((a, b) => a - b);
+}
+
+/** YYYY-MM-DD の曜日を 0=日曜 … 6=土曜 で返す（daysOfWeek 判定用）。 */
+export function dayIndexOf(dateStr) {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  // UTC で生成してタイムゾーン非依存にカレンダー曜日を得る（0=日 … 6=土）。
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+/** 習慣がその日付に「対象」か（daysOfWeek 未指定なら常に対象）。 */
+export function habitAppliesOn(habit, dateStr) {
+  const dow = habit.daysOfWeek;
+  if (dow == null) return true;
+  return dow.includes(dayIndexOf(dateStr));
+}

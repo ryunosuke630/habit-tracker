@@ -12,14 +12,23 @@ from __future__ import annotations
 
 from typing import Any
 
+from .validate import habit_applies_on
 
-def _member_required_habits(member: dict) -> list[dict]:
-    """メンバーの「アーカイブされていない必須習慣」を返す。"""
-    return [
-        h
-        for h in member.get("habits", [])
-        if h.get("required") and not h.get("archived")
-    ]
+
+def _member_required_habits(member: dict, date: str | None) -> list[dict]:
+    """メンバーの「アーカイブ外・必須・その日が対象曜日」の習慣を返す。
+
+    date が None の場合は曜日フィルタを行わない（後方互換）。
+    対象外（休み）の習慣は判定・未達対象から除外される。
+    """
+    result = []
+    for h in member.get("habits", []):
+        if not h.get("required") or h.get("archived"):
+            continue
+        if date is not None and not habit_applies_on(h, date):
+            continue  # その日は対象外（休み）
+        result.append(h)
+    return result
 
 
 def _is_habit_done(habit: dict) -> bool:
@@ -35,10 +44,10 @@ def _is_habit_done(habit: dict) -> bool:
     return bool(habit.get("done"))
 
 
-def _missing_required_habits(member: dict) -> list[str]:
+def _missing_required_habits(member: dict, date: str | None) -> list[str]:
     """未達成だった必須習慣の名前リストを返す（達成していれば空）。"""
     missing = []
-    for habit in _member_required_habits(member):
+    for habit in _member_required_habits(member, date):
         if not _is_habit_done(habit):
             missing.append(habit.get("name", ""))
     return missing
@@ -47,10 +56,12 @@ def _missing_required_habits(member: dict) -> list[str]:
 def judge_room(room_input: dict[str, Any]) -> dict[str, Any]:
     """ルームの当日判定を行い DailyResult 相当の辞書を返す。
 
-    入力は ``{"streakBefore": int, "members": [...]}``。
+    入力は ``{"streakBefore": int, "date": "YYYY-MM-DD"(任意), "members": [...]}``。
     出力は ``status / streakAfter / doneMembers / skippedMembers / incompleteMembers``。
+    date を与えると、各習慣の daysOfWeek に従い対象外（休み）の習慣を判定から除外する。
     """
     streak_before = int(room_input.get("streakBefore", 0))
+    date = room_input.get("date")
     members = room_input.get("members", [])
 
     done_members: list[str] = []
@@ -67,7 +78,7 @@ def judge_room(room_input: dict[str, Any]) -> dict[str, Any]:
             )
             continue
 
-        missing = _missing_required_habits(member)
+        missing = _missing_required_habits(member, date)
         if missing:
             incomplete_members.append(
                 {"displayName": name, "missingHabits": missing}
