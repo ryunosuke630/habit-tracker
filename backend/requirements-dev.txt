@@ -1,0 +1,5 @@
+# 開発・テスト用依存
+pytest>=8.0
+boto3>=1.34
+# Lambda ランタイムには boto3 が同梱されるため、本番デプロイ用の
+# requirements.txt には含めない（common ロジックは標準ライブラリのみで動く）。

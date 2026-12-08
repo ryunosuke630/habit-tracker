@@ -1,0 +1,19 @@
+{
+  "description": "Discord Webhook URL バリデーションの言語非依存テストケース。valid は受理、invalid は拒否されること。tail は末尾マスク生成の期待値。",
+  "validateCases": [
+    {"name": "discord.com 正常", "url": "https://discord.com/api/webhooks/123456789012345678/abcDEF_ghiJKL-mnoPQR", "valid": true},
+    {"name": "discordapp.com 正常", "url": "https://discordapp.com/api/webhooks/123456789012345678/abcDEF_ghiJKL-mnoPQR", "valid": true},
+    {"name": "http（非https）は拒否", "url": "http://discord.com/api/webhooks/123456789012345678/abcDEF", "valid": false},
+    {"name": "別ドメインは拒否", "url": "https://example.com/api/webhooks/123456789012345678/abcDEF", "valid": false},
+    {"name": "類似ドメイン(discord.com.evil)は拒否", "url": "https://discord.com.evil.com/api/webhooks/123/abc", "valid": false},
+    {"name": "パス不足（tokenなし）は拒否", "url": "https://discord.com/api/webhooks/123456789012345678", "valid": false},
+    {"name": "webhooksパスでないものは拒否", "url": "https://discord.com/api/foo/123456789012345678/abcDEF", "valid": false},
+    {"name": "ID非数値は拒否", "url": "https://discord.com/api/webhooks/notanumber/abcDEF", "valid": false},
+    {"name": "空文字は拒否", "url": "", "valid": false},
+    {"name": "前後空白を含む正常URL（トリムして受理）", "url": "  https://discord.com/api/webhooks/123456789012345678/abcDEF  ", "valid": true}
+  ],
+  "maskCases": [
+    {"name": "末尾4文字マスク", "url": "https://discord.com/api/webhooks/123456789012345678/abcDEFghiJKLmnoPQRS", "tail": "...****PQRS"},
+    {"name": "短いトークンでも末尾4文字", "url": "https://discord.com/api/webhooks/123456789012345678/wxyz", "tail": "...****wxyz"}
+  ]
+}

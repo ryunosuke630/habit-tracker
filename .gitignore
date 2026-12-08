@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# AWS SAM
+.aws-sam/
+samconfig.toml
+
+# Node
+node_modules/
+
+# フロント設定: Mock で即動作し GitHub Pages でも参照できるよう、config.js は追跡する。
+# （API_BASE_URL は環境ごとに差し替える。秘匿情報は入れないこと）
+
+# Kiro 環境固有の設定（specs は追跡、settings は除外）
+.kiro/settings/
+
+# OS / エディタ
+.DS_Store
+*.log

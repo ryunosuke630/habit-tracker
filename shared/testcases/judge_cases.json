@@ -1,0 +1,194 @@
+{
+  "description": "00:00確定の判定ロジック（judge）の言語非依存テストケース。Python(pytest)とJS(node:test)の両方が読み込み、同一入力・同一期待値を検証する。",
+  "schema": {
+    "input": {
+      "streakBefore": "確定前のグループ連帯ストリーク(int)",
+      "members": [
+        {
+          "memberId": "識別子",
+          "displayName": "表示名",
+          "skipped": "当日スキップ成立か(bool)",
+          "skipReason": "スキップ理由(任意)",
+          "habits": [
+            {
+              "habitId": "識別子",
+              "name": "習慣名",
+              "type": "check | number",
+              "required": "必須か(bool)",
+              "archived": "アーカイブ済みか(bool)",
+              "target": "数値目標(number型のみ, >0)",
+              "done": "チェック達成(bool, check型)",
+              "value": "入力値(number, number型)"
+            }
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "status": "all_done | has_incomplete",
+      "streakAfter": "確定後ストリーク(int)",
+      "doneMembers": "達成メンバーのdisplayName配列",
+      "skippedMembers": "[{displayName, reason}] 配列",
+      "incompleteMembers": "[{displayName, missingHabits:[習慣名...]}] 配列"
+    }
+  },
+  "cases": [
+    {
+      "name": "全員達成（チェック型のみ）でストリーク+1",
+      "input": {
+        "streakBefore": 6,
+        "members": [
+          {"memberId": "m1", "displayName": "たろう", "skipped": false,
+           "habits": [{"habitId": "h1", "name": "朝ラン", "type": "check", "required": true, "archived": false, "done": true}]},
+          {"memberId": "m2", "displayName": "はなこ", "skipped": false,
+           "habits": [{"habitId": "h2", "name": "読書", "type": "check", "required": true, "archived": false, "done": true}]}
+        ]
+      },
+      "expected": {
+        "status": "all_done",
+        "streakAfter": 7,
+        "doneMembers": ["たろう", "はなこ"],
+        "skippedMembers": [],
+        "incompleteMembers": []
+      }
+    },
+    {
+      "name": "1人未達成でストリーク0リセット・未達成習慣名を明記",
+      "input": {
+        "streakBefore": 10,
+        "members": [
+          {"memberId": "m1", "displayName": "たろう", "skipped": false,
+           "habits": [{"habitId": "h1", "name": "朝ラン", "type": "check", "required": true, "archived": false, "done": true}]},
+          {"memberId": "m2", "displayName": "はなこ", "skipped": false,
+           "habits": [
+             {"habitId": "h2", "name": "読書", "type": "check", "required": true, "archived": false, "done": false},
+             {"habitId": "h3", "name": "英単語", "type": "number", "required": true, "archived": false, "target": 20, "value": 5}
+           ]}
+        ]
+      },
+      "expected": {
+        "status": "has_incomplete",
+        "streakAfter": 0,
+        "doneMembers": ["たろう"],
+        "skippedMembers": [],
+        "incompleteMembers": [{"displayName": "はなこ", "missingHabits": ["読書", "英単語"]}]
+      }
+    },
+    {
+      "name": "スキップ混在（スキップ者は達成相当・ストリーク維持して+1）",
+      "input": {
+        "streakBefore": 3,
+        "members": [
+          {"memberId": "m1", "displayName": "たろう", "skipped": false,
+           "habits": [{"habitId": "h1", "name": "朝ラン", "type": "check", "required": true, "archived": false, "done": true}]},
+          {"memberId": "m2", "displayName": "はなこ", "skipped": true, "skipReason": "出張のため",
+           "habits": [{"habitId": "h2", "name": "読書", "type": "check", "required": true, "archived": false, "done": false}]}
+        ]
+      },
+      "expected": {
+        "status": "all_done",
+        "streakAfter": 4,
+        "doneMembers": ["たろう"],
+        "skippedMembers": [{"displayName": "はなこ", "reason": "出張のため"}],
+        "incompleteMembers": []
+      }
+    },
+    {
+      "name": "必須習慣0件のメンバーは達成扱い（任意のみ・未達でも影響なし）",
+      "input": {
+        "streakBefore": 0,
+        "members": [
+          {"memberId": "m1", "displayName": "たろう", "skipped": false,
+           "habits": [{"habitId": "h1", "name": "散歩(任意)", "type": "check", "required": false, "archived": false, "done": false}]},
+          {"memberId": "m2", "displayName": "はなこ", "skipped": false,
+           "habits": [{"habitId": "h2", "name": "読書", "type": "check", "required": true, "archived": false, "done": true}]}
+        ]
+      },
+      "expected": {
+        "status": "all_done",
+        "streakAfter": 1,
+        "doneMembers": ["たろう", "はなこ"],
+        "skippedMembers": [],
+        "incompleteMembers": []
+      }
+    },
+    {
+      "name": "数値目標の境界（value == target は達成）",
+      "input": {
+        "streakBefore": 1,
+        "members": [
+          {"memberId": "m1", "displayName": "たろう", "skipped": false,
+           "habits": [{"habitId": "h1", "name": "腕立て", "type": "number", "required": true, "archived": false, "target": 30, "value": 30}]}
+        ]
+      },
+      "expected": {
+        "status": "all_done",
+        "streakAfter": 2,
+        "doneMembers": ["たろう"],
+        "skippedMembers": [],
+        "incompleteMembers": []
+      }
+    },
+    {
+      "name": "数値目標の境界（value < target は未達成）",
+      "input": {
+        "streakBefore": 5,
+        "members": [
+          {"memberId": "m1", "displayName": "たろう", "skipped": false,
+           "habits": [{"habitId": "h1", "name": "腕立て", "type": "number", "required": true, "archived": false, "target": 30, "value": 29}]}
+        ]
+      },
+      "expected": {
+        "status": "has_incomplete",
+        "streakAfter": 0,
+        "doneMembers": [],
+        "skippedMembers": [],
+        "incompleteMembers": [{"displayName": "たろう", "missingHabits": ["腕立て"]}]
+      }
+    },
+    {
+      "name": "アーカイブ済みの必須習慣は判定対象外",
+      "input": {
+        "streakBefore": 2,
+        "members": [
+          {"memberId": "m1", "displayName": "たろう", "skipped": false,
+           "habits": [
+             {"habitId": "h1", "name": "旧習慣", "type": "check", "required": true, "archived": true, "done": false},
+             {"habitId": "h2", "name": "朝ラン", "type": "check", "required": true, "archived": false, "done": true}
+           ]}
+        ]
+      },
+      "expected": {
+        "status": "all_done",
+        "streakAfter": 3,
+        "doneMembers": ["たろう"],
+        "skippedMembers": [],
+        "incompleteMembers": []
+      }
+    },
+    {
+      "name": "複数人未達成（未達成者ごとに習慣名を保持）",
+      "input": {
+        "streakBefore": 8,
+        "members": [
+          {"memberId": "m1", "displayName": "たろう", "skipped": false,
+           "habits": [{"habitId": "h1", "name": "朝ラン", "type": "check", "required": true, "archived": false, "done": false}]},
+          {"memberId": "m2", "displayName": "はなこ", "skipped": false,
+           "habits": [{"habitId": "h2", "name": "読書", "type": "check", "required": true, "archived": false, "done": true}]},
+          {"memberId": "m3", "displayName": "じろう", "skipped": false,
+           "habits": [{"habitId": "h3", "name": "瞑想", "type": "number", "required": true, "archived": false, "target": 10, "value": 0}]}
+        ]
+      },
+      "expected": {
+        "status": "has_incomplete",
+        "streakAfter": 0,
+        "doneMembers": ["はなこ"],
+        "skippedMembers": [],
+        "incompleteMembers": [
+          {"displayName": "たろう", "missingHabits": ["朝ラン"]},
+          {"displayName": "じろう", "missingHabits": ["瞑想"]}
+        ]
+      }
+    }
+  ]
+}

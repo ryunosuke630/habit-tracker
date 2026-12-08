@@ -1,0 +1,191 @@
+"""Discord Embed ビルダー。
+
+全員達成（緑）／未達成あり（赤）／リマインド（黄）／テスト の Embed を生成する。
+Discord の制限（title 256 / description 4096 / field value 1024 / fields 25 /
+embed 合計 6000 文字）を必ず満たすよう、切り詰めと集約を行う。
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+# Discord の各種上限。
+LIMIT_TITLE = 256
+LIMIT_DESCRIPTION = 4096
+LIMIT_FIELD_NAME = 256
+LIMIT_FIELD_VALUE = 1024
+LIMIT_FIELDS_COUNT = 25
+LIMIT_EMBED_TOTAL = 6000
+
+# カラーコード（要件 4-6/4-7/4-11）。
+COLOR_ALL_DONE = 0x22C55E  # 緑 = 2282860
+COLOR_INCOMPLETE = 0xEF4444  # 赤 = 15682818
+COLOR_REMINDER = 0xF59E0B  # 黄 = 16096011
+COLOR_TEST = 0x3B82F6  # 青（テスト用）
+
+# フロントのルームURL基底（通知の「ルームへのリンク」用）。環境で差し替え可能。
+ROOM_URL_BASE = "https://example.com/"
+
+
+def truncate(text: str, limit: int) -> str:
+    """text を limit 文字以内に収める。超過時は末尾を … に置換。"""
+    if text is None:
+        return ""
+    if len(text) <= limit:
+        return text
+    if limit <= 1:
+        return text[:limit]
+    return text[: limit - 1] + "…"
+
+
+def _room_url(room: dict) -> str:
+    token = room.get("inviteToken", "")
+    return f"{ROOM_URL_BASE}?room={token}"
+
+
+def _embed_text_length(embed: dict) -> int:
+    """embed 内の全テキスト長の合計（Discord の 6000 文字制限の計算対象）。"""
+    total = len(embed.get("title", "")) + len(embed.get("description", ""))
+    footer = embed.get("footer") or {}
+    total += len(footer.get("text", ""))
+    author = embed.get("author") or {}
+    total += len(author.get("name", ""))
+    for field in embed.get("fields", []):
+        total += len(field.get("name", "")) + len(field.get("value", ""))
+    return total
+
+
+def _enforce_limits(embed: dict) -> dict:
+    """embed 全体が Discord 制限を満たすよう最終調整する。
+
+    - title / description / 各 field を個別上限に切り詰め。
+    - fields は 25 個以内に丸め、超過分は末尾フィールドで件数を集約表示。
+    - embed 合計 6000 文字を超える場合は description → fields の順に削る。
+    """
+    embed["title"] = truncate(embed.get("title", ""), LIMIT_TITLE)
+    embed["description"] = truncate(embed.get("description", ""), LIMIT_DESCRIPTION)
+
+    fields = embed.get("fields", [])
+    for field in fields:
+        field["name"] = truncate(field.get("name", ""), LIMIT_FIELD_NAME)
+        field["value"] = truncate(field.get("value", ""), LIMIT_FIELD_VALUE)
+
+    # フィールド数の上限（超過分は 1 枠に集約）。
+    if len(fields) > LIMIT_FIELDS_COUNT:
+        kept = fields[: LIMIT_FIELDS_COUNT - 1]
+        omitted = len(fields) - len(kept)
+        kept.append(
+            {
+                "name": "ほか",
+                "value": truncate(f"…他 {omitted} 件", LIMIT_FIELD_VALUE),
+                "inline": False,
+            }
+        )
+        fields = kept
+    embed["fields"] = fields
+
+    # 合計文字数の上限順守（超過時は後ろから削る）。
+    while _embed_text_length(embed) > LIMIT_EMBED_TOTAL and embed["fields"]:
+        embed["fields"].pop()
+    if _embed_text_length(embed) > LIMIT_EMBED_TOTAL:
+        overflow = _embed_text_length(embed) - LIMIT_EMBED_TOTAL
+        desc = embed.get("description", "")
+        embed["description"] = truncate(desc, max(0, len(desc) - overflow))
+    return embed
+
+
+def _summarize_members_field(name: str, members: list[str]) -> dict:
+    """メンバー名の配列を 1 フィールドにまとめる（fields 数の節約）。"""
+    if not members:
+        value = "（なし）"
+    else:
+        value = "\n".join(f"・{m}" for m in members)
+    return {"name": name, "value": truncate(value, LIMIT_FIELD_VALUE), "inline": False}
+
+
+def build_all_done_embed(room: dict, result: dict) -> dict:
+    """全員達成の Embed（緑）。"""
+    date = result.get("date", "")
+    streak = result.get("streakAfter", room.get("solidarityStreak", 0))
+
+    fields: list[dict] = []
+    fields.append(_summarize_members_field("✅ 達成メンバー", result.get("doneMembers", [])))
+
+    skipped = result.get("skippedMembers", [])
+    if skipped:
+        lines = [f"・{s['displayName']}（{s.get('reason', '')}）" for s in skipped]
+        fields.append(
+            {
+                "name": "😴 公認スキップ",
+                "value": truncate("\n".join(lines), LIMIT_FIELD_VALUE),
+                "inline": False,
+            }
+        )
+
+    embed = {
+        "title": f"✅ 全員達成！（{date}）",
+        "description": f"グループ連帯ストリーク **{streak}日** 継続中 🔥\n[ルームを開く]({_room_url(room)})",
+        "color": COLOR_ALL_DONE,
+        "fields": fields,
+        "footer": {"text": room.get("name", "")},
+    }
+    return _enforce_limits(embed)
+
+
+def build_incomplete_embed(room: dict, result: dict) -> dict:
+    """未達成ありの Embed（赤）。未達成メンバー名と未達成だった習慣を明記。"""
+    date = result.get("date", "")
+    incomplete = result.get("incompleteMembers", [])
+
+    fields: list[dict] = []
+    for member in incomplete:
+        habits = "、".join(member.get("missingHabits", []))
+        fields.append(
+            {
+                "name": f"❌ {member.get('displayName', '')}",
+                "value": truncate(f"未達成: {habits}", LIMIT_FIELD_VALUE),
+                "inline": False,
+            }
+        )
+    fields.append(_summarize_members_field("✅ 達成メンバー", result.get("doneMembers", [])))
+
+    embed = {
+        "title": f"⚠️ 未達成あり（{date}）",
+        "description": "連帯ストリークは **0 にリセット** されました。\n"
+        f"[ルームを開く]({_room_url(room)})",
+        "color": COLOR_INCOMPLETE,
+        "fields": fields,
+        "footer": {"text": room.get("name", "")},
+    }
+    return _enforce_limits(embed)
+
+
+def build_reminder_embed(room: dict, date: str, incomplete_members: list[dict]) -> dict:
+    """23:00 リマインドの Embed（黄）。未達成メンバー名を明記。"""
+    names = [m.get("displayName", "") for m in incomplete_members]
+    embed = {
+        "title": f"⏰ 残り1時間！（{date}）",
+        "description": "00:00（JST）の締め切りまであと1時間です。\n"
+        f"[ルームを開く]({_room_url(room)})",
+        "color": COLOR_REMINDER,
+        "fields": [_summarize_members_field("まだ未達成のメンバー", names)],
+        "footer": {"text": room.get("name", "")},
+    }
+    return _enforce_limits(embed)
+
+
+def build_test_embed(room: dict) -> dict:
+    """テスト通知の Embed（青）。"""
+    embed = {
+        "title": "🔔 テスト通知",
+        "description": f"「{room.get('name', '')}」の Discord 連携は正常です。\n"
+        f"[ルームを開く]({_room_url(room)})",
+        "color": COLOR_TEST,
+        "footer": {"text": room.get("name", "")},
+    }
+    return _enforce_limits(embed)
+
+
+def build_payload(embed: dict) -> dict[str, Any]:
+    """Discord Webhook へ送る最終ペイロード（embeds のみ）。"""
+    return {"embeds": [embed]}

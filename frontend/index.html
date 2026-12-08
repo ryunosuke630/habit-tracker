@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>連帯習慣トラッカー</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ヘッダ -->
+  <header class="app-header">
+    <div class="brand">🔥 連帯習慣トラッカー</div>
+    <div class="header-right">
+      <span id="modeBadge" class="badge">MODE</span>
+      <span id="sessionLabel" class="session-label"></span>
+      <button id="accountBtn" class="btn btn-ghost" hidden>アカウント</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 入口（ルーム未選択時） -->
+    <section id="landingView" class="view">
+      <div class="card">
+        <h1>習慣を、みんなで。</h1>
+        <p class="muted">友人グループで毎日の習慣を共有し、毎晩00:00（JST）に全員達成したかを自動判定します。</p>
+        <div class="landing-actions">
+          <button id="openCreateRoom" class="btn btn-primary">ルームを作成する</button>
+          <button id="openJoinByToken" class="btn">招待リンクで参加/閲覧</button>
+        </div>
+      </div>
+      <div class="card mock-note" id="mockDemoCard" hidden>
+        <h2>Mock モード デモ</h2>
+        <p class="muted">AWS 不要。この端末の LocalStorage だけで全機能を試せます。</p>
+        <button id="seedDemoBtn" class="btn">サンプルルームを生成</button>
+        <button id="resetAllBtn" class="btn btn-ghost">全データをリセット</button>
+      </div>
+    </section>
+
+    <!-- ルーム画面 -->
+    <section id="roomView" class="view" hidden>
+      <div class="room-head">
+        <div>
+          <h1 id="roomName">ルーム名</h1>
+          <div class="muted">
+            連帯ストリーク <strong id="streakValue">0</strong> 日 ／
+            締め切りまで <strong id="countdown">--:--:--</strong>
+          </div>
+        </div>
+        <div class="room-head-actions">
+          <button id="copyInviteBtn" class="btn btn-ghost">招待リンクをコピー</button>
+          <button id="openSettingsBtn" class="btn btn-ghost" hidden>設定</button>
+        </div>
+      </div>
+
+      <div id="viewerBanner" class="banner" hidden>
+        閲覧モードです。編集・操作するには参加（またはログイン）してください。
+        <button id="joinFromBannerBtn" class="btn btn-small">参加する</button>
+      </div>
+
+      <!-- タブ -->
+      <nav class="tabs" role="tablist">
+        <button class="tab is-active" data-tab="compare" role="tab">今日の比較</button>
+        <button class="tab" data-tab="mine" role="tab">自分の習慣</button>
+        <button class="tab" data-tab="result" role="tab">結果発表</button>
+        <button class="tab" data-tab="history" role="tab">履歴・分析</button>
+        <button class="tab" data-tab="discord" role="tab">Discord</button>
+      </nav>
+
+      <!-- 今日の比較 -->
+      <div class="tab-panel" data-panel="compare">
+        <div id="compareGrid" class="compare-grid"></div>
+      </div>
+
+      <!-- 自分の習慣 -->
+      <div class="tab-panel" data-panel="mine" hidden>
+        <div class="row-between">
+          <h2>今日の記録</h2>
+          <button id="addHabitBtn" class="btn btn-primary btn-small" hidden>習慣を追加</button>
+        </div>
+        <div id="myHabitList" class="habit-list"></div>
+      </div>
+
+      <!-- 結果発表 -->
+      <div class="tab-panel" data-panel="result" hidden>
+        <div class="row-between">
+          <h2>結果発表ボード</h2>
+          <button id="runJudgeBtn" class="btn btn-small" hidden>00:00を今すぐ擬似実行</button>
+        </div>
+        <div id="resultBoard" class="result-board"></div>
+      </div>
+
+      <!-- 履歴・分析 -->
+      <div class="tab-panel" data-panel="history" hidden>
+        <h2>日次リザルト履歴</h2>
+        <div id="historyList" class="history-list"></div>
+        <h2>曜日別 全員達成率</h2>
+        <div id="dowChart" class="dow-chart"></div>
+      </div>
+
+      <!-- Discord -->
+      <div class="tab-panel" data-panel="discord" hidden>
+        <h2>Discord 通知設定</h2>
+        <div id="discordSettings" class="card">
+          <div class="form-row">
+            <label>Webhook URL</label>
+            <input id="webhookInput" type="url" placeholder="https://discord.com/api/webhooks/..." />
+          </div>
+          <div class="muted" id="webhookStatus">未設定</div>
+          <div class="form-row toggles">
+            <label><input type="checkbox" id="notifyToggle" /> 00:00 結果を通知する</label>
+            <label><input type="checkbox" id="remindToggle" /> 23:00 追い込みリマインド</label>
+            <label><input type="checkbox" id="blurToggle" /> BeReal風ぼかし（必須達成までメモをぼかす）</label>
+          </div>
+          <div class="btn-row">
+            <button id="saveWebhookBtn" class="btn btn-primary btn-small">保存</button>
+            <button id="deleteWebhookBtn" class="btn btn-ghost btn-small">削除</button>
+            <button id="testWebhookBtn" class="btn btn-small">テスト通知を送る</button>
+          </div>
+        </div>
+        <div id="previewWrap" class="card" hidden>
+          <h3>送信プレビュー（Mock）</h3>
+          <div id="embedPreview" class="embed-preview"></div>
+          <details><summary>JSON を表示</summary><pre id="embedJson"></pre></details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===== モーダル群 ===== -->
+  <div id="modalRoot">
+    <!-- ルーム作成 -->
+    <div class="modal-overlay" data-modal="createRoom" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="createRoomTitle">
+        <button class="modal-close" data-close aria-label="閉じる">×</button>
+        <h2 id="createRoomTitle">ルームを作成</h2>
+        <div class="form-row"><label>ルーム名</label><input id="crName" type="text" /></div>
+        <div class="form-row"><label>あなたの表示名</label><input id="crDisplay" type="text" /></div>
+        <div class="form-row"><label>4桁パスコード</label><input id="crPass" type="password" inputmode="numeric" maxlength="4" /></div>
+        <p class="form-error" data-error></p>
+        <div class="btn-row"><button id="crSubmit" class="btn btn-primary">作成</button></div>
+      </div>
+    </div>
+
+    <!-- 参加 -->
+    <div class="modal-overlay" data-modal="join" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="joinTitle">
+        <button class="modal-close" data-close aria-label="閉じる">×</button>
+        <h2 id="joinTitle">ルームに参加</h2>
+        <p class="muted" id="joinRoomName"></p>
+        <div class="form-row"><label>表示名</label><input id="jnDisplay" type="text" /></div>
+        <div class="form-row"><label>4桁パスコード（なりすまし防止）</label><input id="jnPass" type="password" inputmode="numeric" maxlength="4" /></div>
+        <p class="form-error" data-error></p>
+        <div class="btn-row"><button id="jnSubmit" class="btn btn-primary">参加する</button></div>
+      </div>
+    </div>
+
+    <!-- トークン参加入口 -->
+    <div class="modal-overlay" data-modal="tokenEntry" hidden>
+      <div class="modal" role="dialog" aria-modal="true">
+        <button class="modal-close" data-close aria-label="閉じる">×</button>
+        <h2>招待リンクで入る</h2>
+        <div class="form-row"><label>招待トークン（<code>?room=</code> の値）</label><input id="teToken" type="text" /></div>
+        <p class="form-error" data-error></p>
+        <div class="btn-row"><button id="teSubmit" class="btn btn-primary">開く</button></div>
+      </div>
+    </div>
+
+    <!-- 習慣追加/編集 -->
+    <div class="modal-overlay" data-modal="habit" hidden>
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="habitTitle">
+        <button class="modal-close" data-close aria-label="閉じる">×</button>
+        <h2 id="habitTitle">習慣を追加</h2>
+        <div class="form-row"><label>習慣名</label><input id="hbName" type="text" /></div>
+        <div class="form-row"><label>種類</label>
+          <select id="hbType"><option value="check">チェック型</option><option value="number">数値目標型</option></select>
+        </div>
+        <div class="form-row" id="hbTargetRow" hidden><label>目標値（0より大きい）</label><input id="hbTarget" type="number" min="1" /></div>
+        <div class="form-row"><label><input type="checkbox" id="hbRequired" checked /> 必須タスクにする</label></div>
+        <p class="form-error" data-error></p>
+        <div class="btn-row">
+          <button id="hbSubmit" class="btn btn-primary">保存</button>
+          <button id="hbArchive" class="btn btn-ghost" hidden>アーカイブ</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- スキップ -->
+    <div class="modal-overlay" data-modal="skip" hidden>
+      <div class="modal" role="dialog" aria-modal="true">
+        <button class="modal-close" data-close aria-label="閉じる">×</button>
+        <h2>公認スキップ券を使う</h2>
+        <p class="muted">今日分をスキップ扱いにします（月2回まで・連帯ストリークは維持）。</p>
+        <div class="form-row"><label>理由（必須）</label><input id="skReason" type="text" /></div>
+        <p class="form-error" data-error></p>
+        <div class="btn-row"><button id="skSubmit" class="btn btn-primary">スキップする</button></div>
+      </div>
+    </div>
+
+    <!-- アカウント -->
+    <div class="modal-overlay" data-modal="account" hidden>
+      <div class="modal" role="dialog" aria-modal="true">
+        <button class="modal-close" data-close aria-label="閉じる">×</button>
+        <h2>アカウント</h2>
+        <div class="btn-row vertical">
+          <button id="acLogout" class="btn">この端末からログアウト</button>
+          <button id="acLogoutAll" class="btn btn-ghost">全端末からログアウト</button>
+        </div>
+        <h3>パスコード変更</h3>
+        <div class="form-row"><label>現在のパスコード</label><input id="acCur" type="password" maxlength="4" /></div>
+        <div class="form-row"><label>新しいパスコード</label><input id="acNew" type="password" maxlength="4" /></div>
+        <p class="form-error" data-error></p>
+        <div class="btn-row"><button id="acChange" class="btn btn-primary">変更する</button></div>
+      </div>
+    </div>
+
+    <!-- 再認証（401） -->
+    <div class="modal-overlay" data-modal="reauth" hidden>
+      <div class="modal" role="dialog" aria-modal="true">
+        <h2>再ログインが必要です</h2>
+        <p class="muted">セッションが切れました。パスコードで再認証してください。</p>
+        <div class="form-row"><label>4桁パスコード</label><input id="raPass" type="password" maxlength="4" /></div>
+        <p class="form-error" data-error></p>
+        <div class="btn-row"><button id="raSubmit" class="btn btn-primary">再ログイン</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script type="module" src="src/js/app.js"></script>
+</body>
+</html>

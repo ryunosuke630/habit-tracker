@@ -1,0 +1,256 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  連帯習慣トラッカー（Habit Solidarity Tracker）のバックエンド。
+  HTTP API + Lambda(Python3.12/arm64) + DynamoDB(PROVISIONED) + EventBridge Scheduler。
+  コスト要件: AWS 常時無料枠に収める（PITR無効・固定キャパシティ15/15・Logs14日・スロットリング）。
+
+Parameters:
+  Stage:
+    Type: String
+    Default: $default
+    Description: >
+      API のステージ名。既定の $default は自動デプロイされ、URL にステージの
+      パスセグメントが付かない（rawPath が /rooms のまま）。named stage を使う
+      場合は handler 側でステージ接頭辞の除去が必要になる点に注意。
+  CorsAllowOrigin:
+    Type: String
+    Default: "*"
+    Description: CORS 許可オリジン（本番では静的ホスティングのURLに絞ることを推奨）
+
+Globals:
+  Function:
+    Runtime: python3.12
+    # コスト最適化: Graviton(arm64)・小メモリ・短タイムアウト。
+    Architectures: [arm64]
+    MemorySize: 256
+    Timeout: 10
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref HabitTable
+
+Resources:
+  # ============ DynamoDB（単一テーブル・PROVISIONED・無料枠内）============
+  HabitTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: HabitTracker
+      BillingMode: PROVISIONED
+      # 本体 5/5。GSI 合算と合わせても 15/15 で 25/25 の無料枠内。
+      ProvisionedThroughput:
+        ReadCapacityUnits: 5
+        WriteCapacityUnits: 5
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+        - AttributeName: GSI1PK
+          AttributeType: S
+        - AttributeName: GSI1SK
+          AttributeType: S
+        - AttributeName: GSI2PK
+          AttributeType: S
+        - AttributeName: GSI2SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        # GSI1: 招待トークン → ルーム。
+        - IndexName: GSI1
+          KeySchema:
+            - AttributeName: GSI1PK
+              KeyType: HASH
+            - AttributeName: GSI1SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+          ProvisionedThroughput:
+            ReadCapacityUnits: 5
+            WriteCapacityUnits: 5
+        # GSI2: アクティブルーム列挙（Scan 回避）。余裕を持たせ 5/5。
+        - IndexName: GSI2
+          KeySchema:
+            - AttributeName: GSI2PK
+              KeyType: HASH
+            - AttributeName: GSI2SK
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+          ProvisionedThroughput:
+            ReadCapacityUnits: 5
+            WriteCapacityUnits: 5
+      # 期限切れトークンの自動削除（削除は無料）。
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+      # コスト: PITR（継続的バックアップ）は無効。
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: false
+
+  # ============ HTTP API（スロットリングで誤課金防止）============
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: !Ref Stage
+      # 無限ループ等による意図しない課金を防ぐスロットリング上限。
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 10
+        ThrottlingBurstLimit: 20
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref CorsAllowOrigin
+        AllowHeaders:
+          - Content-Type
+          - X-Member-Token
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - PATCH
+          - DELETE
+          - OPTIONS
+
+  # ============ API Lambda ============
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: habit-tracker-api
+      CodeUri: backend/src/
+      Handler: api.handler.lambda_handler
+      Policies:
+        # 最小権限: 自テーブルと GSI のみ。
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:DeleteItem
+                - dynamodb:Query
+                - dynamodb:BatchWriteItem
+              Resource:
+                - !GetAtt HabitTable.Arn
+                - !Sub "${HabitTable.Arn}/index/*"
+      Events:
+        Proxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: ANY
+
+  ApiFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ApiFunction}"
+      RetentionInDays: 14  # コスト: ログ保持を14日に明示。
+
+  # ============ 確定バッチ Lambda（00:00 JST）============
+  ConfirmFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: habit-tracker-confirm
+      CodeUri: backend/src/
+      Handler: batch.confirm.lambda_handler
+      Timeout: 30  # 複数ルーム＋Discord送信のため少し長め。
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:PutItem
+                - dynamodb:UpdateItem
+                - dynamodb:Query
+              Resource:
+                - !GetAtt HabitTable.Arn
+                - !Sub "${HabitTable.Arn}/index/*"
+
+  ConfirmFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ConfirmFunction}"
+      RetentionInDays: 14
+
+  # ============ リマインド Lambda（23:00 JST）============
+  RemindFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: habit-tracker-remind
+      CodeUri: backend/src/
+      Handler: batch.remind.lambda_handler
+      Timeout: 30
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:GetItem
+                - dynamodb:Query
+              Resource:
+                - !GetAtt HabitTable.Arn
+                - !Sub "${HabitTable.Arn}/index/*"
+
+  RemindFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${RemindFunction}"
+      RetentionInDays: 14
+
+  # ============ Scheduler 実行ロール（対象関数の Invoke のみ）============
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: scheduler.amazonaws.com
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: InvokeBatchFunctions
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource:
+                  - !GetAtt ConfirmFunction.Arn
+                  - !GetAtt RemindFunction.Arn
+
+  # ============ EventBridge Scheduler（Asia/Tokyo）============
+  ConfirmSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: habit-tracker-confirm-0000-jst
+      ScheduleExpression: cron(0 0 * * ? *)
+      ScheduleExpressionTimezone: Asia/Tokyo
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !GetAtt ConfirmFunction.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+
+  RemindSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: habit-tracker-remind-2300-jst
+      ScheduleExpression: cron(0 23 * * ? *)
+      ScheduleExpressionTimezone: Asia/Tokyo
+      FlexibleTimeWindow:
+        Mode: "OFF"
+      Target:
+        Arn: !GetAtt RemindFunction.Arn
+        RoleArn: !GetAtt SchedulerRole.Arn
+
+Outputs:
+  ApiBaseUrl:
+    Description: >
+      フロントの config.js に設定する API ベース URL（$default ステージのため
+      ステージのパスセグメントは付かない）。
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  TableName:
+    Value: !Ref HabitTable

@@ -1,0 +1,123 @@
+{
+  "description": "Discord Embed ビルダーの言語非依存テストケース。builderで生成関数を指定し、expectで検証可能な性質（色・制限順守・含有文字列）を確認する。ペイロード全文の完全一致ではなく、Discord制限順守と必須情報の含有を検証する。",
+  "limits": {
+    "title": 256,
+    "description": 4096,
+    "fieldName": 256,
+    "fieldValue": 1024,
+    "fieldsCount": 25,
+    "embedTotal": 6000,
+    "embedsCount": 10
+  },
+  "cases": [
+    {
+      "name": "全員達成Embed（緑・ストリーク・メンバーサマリー）",
+      "builder": "all_done",
+      "input": {
+        "room": {"roomId": "r1", "name": "朝活部", "inviteToken": "t_abc", "solidarityStreak": 7},
+        "result": {
+          "date": "2026-12-08",
+          "status": "all_done",
+          "streakAfter": 7,
+          "doneMembers": ["たろう", "はなこ"],
+          "skippedMembers": [{"displayName": "じろう", "reason": "出張のため"}],
+          "incompleteMembers": []
+        }
+      },
+      "expect": {
+        "color": 2278750,
+        "titleContains": "2026-12-08",
+        "anyTextContains": ["7", "じろう", "出張のため"],
+        "respectsLimits": true
+      }
+    },
+    {
+      "name": "未達成ありEmbed（赤・未達成者と習慣名・達成者一覧）",
+      "builder": "incomplete",
+      "input": {
+        "room": {"roomId": "r1", "name": "朝活部", "inviteToken": "t_abc", "solidarityStreak": 0},
+        "result": {
+          "date": "2026-12-08",
+          "status": "has_incomplete",
+          "streakAfter": 0,
+          "doneMembers": ["たろう"],
+          "skippedMembers": [],
+          "incompleteMembers": [{"displayName": "はなこ", "missingHabits": ["読書", "英単語"]}]
+        }
+      },
+      "expect": {
+        "color": 15680580,
+        "titleContains": "2026-12-08",
+        "anyTextContains": ["はなこ", "読書", "英単語", "たろう"],
+        "respectsLimits": true
+      }
+    },
+    {
+      "name": "リマインドEmbed（黄・未達成メンバー名）",
+      "builder": "reminder",
+      "input": {
+        "room": {"roomId": "r1", "name": "朝活部", "inviteToken": "t_abc"},
+        "date": "2026-12-08",
+        "incompleteMembers": [{"displayName": "はなこ", "missingHabits": ["読書"]}, {"displayName": "じろう", "missingHabits": ["瞑想"]}]
+      },
+      "expect": {
+        "color": 16096779,
+        "anyTextContains": ["はなこ", "じろう"],
+        "respectsLimits": true
+      }
+    },
+    {
+      "name": "大人数（30人未達成）でもfields25以内・6000文字以内に集約",
+      "builder": "incomplete",
+      "input": {
+        "room": {"roomId": "r1", "name": "大規模部", "inviteToken": "t_big", "solidarityStreak": 0},
+        "result": {
+          "date": "2026-12-08",
+          "status": "has_incomplete",
+          "streakAfter": 0,
+          "doneMembers": [],
+          "skippedMembers": [],
+          "incompleteMembers": [
+            {"displayName": "u01", "missingHabits": ["h"]}, {"displayName": "u02", "missingHabits": ["h"]},
+            {"displayName": "u03", "missingHabits": ["h"]}, {"displayName": "u04", "missingHabits": ["h"]},
+            {"displayName": "u05", "missingHabits": ["h"]}, {"displayName": "u06", "missingHabits": ["h"]},
+            {"displayName": "u07", "missingHabits": ["h"]}, {"displayName": "u08", "missingHabits": ["h"]},
+            {"displayName": "u09", "missingHabits": ["h"]}, {"displayName": "u10", "missingHabits": ["h"]},
+            {"displayName": "u11", "missingHabits": ["h"]}, {"displayName": "u12", "missingHabits": ["h"]},
+            {"displayName": "u13", "missingHabits": ["h"]}, {"displayName": "u14", "missingHabits": ["h"]},
+            {"displayName": "u15", "missingHabits": ["h"]}, {"displayName": "u16", "missingHabits": ["h"]},
+            {"displayName": "u17", "missingHabits": ["h"]}, {"displayName": "u18", "missingHabits": ["h"]},
+            {"displayName": "u19", "missingHabits": ["h"]}, {"displayName": "u20", "missingHabits": ["h"]},
+            {"displayName": "u21", "missingHabits": ["h"]}, {"displayName": "u22", "missingHabits": ["h"]},
+            {"displayName": "u23", "missingHabits": ["h"]}, {"displayName": "u24", "missingHabits": ["h"]},
+            {"displayName": "u25", "missingHabits": ["h"]}, {"displayName": "u26", "missingHabits": ["h"]},
+            {"displayName": "u27", "missingHabits": ["h"]}, {"displayName": "u28", "missingHabits": ["h"]},
+            {"displayName": "u29", "missingHabits": ["h"]}, {"displayName": "u30", "missingHabits": ["h"]}
+          ]
+        }
+      },
+      "expect": {
+        "color": 15680580,
+        "respectsLimits": true
+      }
+    },
+    {
+      "name": "極端に長い習慣名でもfield value 1024・embed 6000以内に切り詰め",
+      "builder": "incomplete",
+      "input": {
+        "room": {"roomId": "r1", "name": "長文部", "inviteToken": "t_long", "solidarityStreak": 0},
+        "result": {
+          "date": "2026-12-08",
+          "status": "has_incomplete",
+          "streakAfter": 0,
+          "doneMembers": [],
+          "skippedMembers": [],
+          "incompleteMembers": [{"displayName": "ながい", "missingHabits": ["あ_REPEAT_3000"]}]
+        }
+      },
+      "expect": {
+        "respectsLimits": true
+      }
+    }
+  ]
+}
