@@ -1,0 +1,46 @@
+name: Deploy frontend to GitHub Pages
+
+# main への push で frontend/ を GitHub Pages へ公開する。
+# 公開URL: https://ryunosuke630.github.io/habit-tracker/
+on:
+  push:
+    branches: [main]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/pages.yml"
+  # 手動実行も可能にする。
+  workflow_dispatch:
+
+# Pages デプロイに必要な最小権限。
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同時実行を 1 本に制限（古いデプロイはキャンセル）。
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: チェックアウト
+        uses: actions/checkout@v4
+
+      - name: Pages 設定
+        uses: actions/configure-pages@v5
+
+      - name: frontend/ をアーティファクトとしてアップロード
+        uses: actions/upload-pages-artifact@v3
+        with:
+          # frontend/ 配下のみを公開対象にする（index.html がルートに来る）。
+          path: frontend
+
+      - name: GitHub Pages へデプロイ
+        id: deployment
+        uses: actions/deploy-pages@v4
