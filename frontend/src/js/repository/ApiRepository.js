@@ -104,4 +104,7 @@ export class ApiRepository extends Repository {
   }
   changePasscode(roomId, body) { return this._req("PATCH", `/rooms/${roomId}/members/me/passcode`, { body, roomId }); }
   resetPasscode(roomId, memberId) { return this._req("POST", `/rooms/${roomId}/members/${memberId}/passcode/reset`, { roomId }); }
+
+  updateAvatar(roomId, avatar) { return this._req("PATCH", `/rooms/${roomId}/members/me/avatar`, { body: { avatar }, roomId }); }
+  resetAvatar(roomId) { return this._req("DELETE", `/rooms/${roomId}/members/me/avatar`, { roomId }); }
 }

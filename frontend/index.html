@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>habilog</title>
-  <link rel="stylesheet" href="styles.css?v=2" />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
   <!-- ヘッダ -->
@@ -137,6 +137,7 @@
         <div class="form-row"><label>ルーム名</label><input id="crName" type="text" /></div>
         <div class="form-row"><label>あなたの表示名</label><input id="crDisplay" type="text" /></div>
         <div class="form-row"><label>4桁パスコード</label><input id="crPass" type="password" inputmode="numeric" maxlength="4" /></div>
+        <div class="form-row"><label>アイコン</label><div id="crAvatar" class="avatar-editor"></div></div>
         <p class="form-error" data-error></p>
         <div class="btn-row"><button id="crSubmit" class="btn btn-primary">作成</button></div>
       </div>
@@ -150,6 +151,7 @@
         <p class="muted" id="joinRoomName"></p>
         <div class="form-row"><label>表示名</label><input id="jnDisplay" type="text" /></div>
         <div class="form-row"><label>4桁パスコード（なりすまし防止）</label><input id="jnPass" type="password" inputmode="numeric" maxlength="4" /></div>
+        <div class="form-row"><label>アイコン</label><div id="jnAvatar" class="avatar-editor"></div></div>
         <p class="form-error" data-error></p>
         <div class="btn-row"><button id="jnSubmit" class="btn btn-primary">参加する</button></div>
       </div>
@@ -202,6 +204,13 @@
       <div class="modal" role="dialog" aria-modal="true">
         <button class="modal-close" data-close aria-label="閉じる">×</button>
         <h2>アカウント</h2>
+        <h3>アイコン</h3>
+        <div id="acAvatar" class="avatar-editor"></div>
+        <div class="btn-row">
+          <button id="acAvatarSave" class="btn btn-primary btn-small">アイコンを保存</button>
+          <button id="acAvatarReset" class="btn btn-ghost btn-small">デフォルトに戻す</button>
+        </div>
+        <h3>セッション</h3>
         <div class="btn-row vertical">
           <button id="acLogout" class="btn">この端末からログアウト</button>
           <button id="acLogoutAll" class="btn btn-ghost">全端末からログアウト</button>
@@ -228,6 +237,6 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script type="module" src="src/js/app.js"></script>
+  <script type="module" src="src/js/app.js?v=3"></script>
 </body>
 </html>

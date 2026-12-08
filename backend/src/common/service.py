@@ -44,10 +44,7 @@ def public_room(meta: dict, members: list[dict]) -> dict:
         "webhookConfigured": bool(meta.get("webhookUrl")),
         "webhookTail": validate.mask_webhook_tail(meta.get("webhookUrl")) if meta.get("webhookUrl") else "",
         "solidarityStreak": int(meta.get("solidarityStreak", 0)),
-        "members": [
-            {"memberId": m["memberId"], "displayName": m["displayName"], "role": m["role"]}
-            for m in members
-        ],
+        "members": [public_member(m) for m in members],
     }
 
 
@@ -56,6 +53,8 @@ def public_member(member: dict) -> dict:
         "memberId": member["memberId"],
         "displayName": member["displayName"],
         "role": member["role"],
+        # アバター（未設定なら None＝デフォルトのイニシャル表示）。
+        "avatar": member.get("avatar"),
     }
 
 
@@ -173,6 +172,8 @@ def create_room(body: dict) -> dict:
         "memberId": member_id, "displayName": display, "role": "owner",
         "passcodeHash": pass_hash, "passcodeSalt": salt, "passcodeVersion": 1,
         "authFailCount": 0, "authLockedUntil": 0, "createdAt": iso_utc(),
+        # 作成時の初期アバター（不正値は無視して None＝デフォルト）。
+        "avatar": validate.sanitize_avatar(body.get("avatar")),
     }
     db.put_item(member)
     token = _issue_token_item(room_id, member_id)
@@ -207,6 +208,8 @@ def join_room(room_id: str, body: dict) -> dict:
         "memberId": member_id, "displayName": display, "role": "member",
         "passcodeHash": pass_hash, "passcodeSalt": salt, "passcodeVersion": 1,
         "authFailCount": 0, "authLockedUntil": 0, "createdAt": iso_utc(),
+        # 参加時の初期アバター（不正値は無視して None＝デフォルト）。
+        "avatar": validate.sanitize_avatar(body.get("avatar")),
     }
     db.put_item(member)
     token = _issue_token_item(room_id, member_id)
@@ -346,6 +349,24 @@ def create_skip(room_id: str, member_token: str | None, body: dict) -> dict:
         }
     )
     return {"date": date, "reason": reason, "remaining": SKIP_LIMIT_PER_MONTH - used - 1}
+
+
+# ---------- アバター（本人のみ）----------
+def update_avatar(room_id: str, member_token: str | None, avatar: dict) -> dict:
+    """本人のアバターを設定・変更する。不正形式は明示的に拒否する。"""
+    member = _authenticate(room_id, member_token)
+    if not validate.validate_avatar(avatar):
+        raise validation_error("アバターの形式が不正です")
+    clean = validate.sanitize_avatar(avatar)
+    db.update_attributes(room_id, db.sk_member(member["memberId"]), {"avatar": clean})
+    return {"avatar": clean}
+
+
+def reset_avatar(room_id: str, member_token: str | None) -> dict:
+    """本人のアバターをデフォルト（イニシャル）へリセットする。"""
+    member = _authenticate(room_id, member_token)
+    db.update_attributes(room_id, db.sk_member(member["memberId"]), {"avatar": None})
+    return {"avatar": None}
 
 
 # ---------- 結果・分析 ----------

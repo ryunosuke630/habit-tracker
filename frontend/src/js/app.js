@@ -10,6 +10,13 @@ import {
   $, $$, el, openModal, closeModal, initModals, initTabs, toast, modalError, setText,
 } from "./ui/dom.js";
 import { renderEmbedPreview } from "./ui/embedPreview.js";
+import {
+  renderAvatar,
+  processImageFile,
+  AVATAR_COLOR_MAP,
+  AVATAR_EMOJIS,
+} from "./ui/avatar.js";
+import { AVATAR_COLORS } from "./core/validate.js";
 
 const repo = getRepository();
 
@@ -56,7 +63,10 @@ function showLanding() {
 
 // ---------- ランディング ----------
 function wireLanding() {
-  $("#openCreateRoom").addEventListener("click", () => openModal("createRoom"));
+  $("#openCreateRoom").addEventListener("click", () => {
+    buildAvatarEditor($("#crAvatar"), () => $("#crDisplay").value, null);
+    openModal("createRoom");
+  });
   $("#openJoinByToken").addEventListener("click", () => openModal("tokenEntry"));
   $("#seedDemoBtn").addEventListener("click", seedDemo);
   $("#resetAllBtn").addEventListener("click", async () => {
@@ -172,12 +182,10 @@ function renderCompare() {
       card.classList.add("is-incomplete");
     }
 
-    // 上段: 丸いイニシャルアバター ＋ 名前 ＋ 達成バッジ（SNSフィード風）
-    const avatar = el("div", { class: "avatar", text: initialOf(m.displayName) });
-    avatar.style.background = avatarColor(m.displayName);
+    // 上段: アバター ＋ 名前 ＋ 達成バッジ（SNSフィード風）
     card.appendChild(
       el("div", { class: "member-card-top" }, [
-        avatar,
+        renderAvatar(m.displayName, m.avatar),
         el("div", { class: "who" }, [el("h3", { text: m.displayName })]),
         el("div", { class: "member-status" }, [el("span", { class: pillClass, text: pillText })]),
       ])
@@ -356,6 +364,175 @@ async function renderResults() {
   }
 }
 
+// ---------- アバター編集コンポーネント ----------
+// 各エディタの現在の下書き（avatar オブジェクト）を container 要素に紐づけて保持。
+const avatarDrafts = new WeakMap();
+
+/** エディタの現在値（avatar オブジェクト or null）を取得する。 */
+function getAvatarDraft(container) {
+  return avatarDrafts.get(container) ?? null;
+}
+
+/**
+ * アバター編集 UI を container に構築する（innerHTML 不使用）。
+ * @param {HTMLElement} container
+ * @param {string} displayName プレビュー/イニシャル用の表示名を返す関数 or 文字列
+ * @param {object|null} current 初期アバター
+ */
+function buildAvatarEditor(container, displayNameGetter, current) {
+  const nameOf = () =>
+    typeof displayNameGetter === "function" ? displayNameGetter() || "?" : displayNameGetter || "?";
+  let draft = current ? { ...current } : null;
+  avatarDrafts.set(container, draft);
+
+  container.replaceChildren();
+
+  const preview = el("div", { class: "avatar-preview" });
+  const previewNote = el("div", { class: "muted avatar-note" });
+
+  const colorRow = el("div", { class: "avatar-colors" });
+  const emojiRow = el("div", { class: "avatar-emojis" });
+  const fileRow = el("div", { class: "avatar-file" });
+
+  function refresh() {
+    avatarDrafts.set(container, draft);
+    preview.replaceChildren(renderAvatar(nameOf(), draft, 64));
+    // 色・絵文字の選択ハイライト。
+    for (const sw of colorRow.children) {
+      sw.classList.toggle("is-selected", draft && draft.color === sw.dataset.color);
+    }
+    for (const em of emojiRow.children) {
+      em.classList.toggle(
+        "is-selected",
+        draft && draft.type === "emoji" && draft.emoji === em.dataset.emoji
+      );
+    }
+    const mode = draft ? draft.type : "initial";
+    emojiRow.hidden = mode !== "emoji";
+    colorRow.hidden = mode === "image";
+    previewNote.textContent =
+      mode === "image" ? "アップロードした画像を使用中" : mode === "emoji" ? "絵文字＋背景色" : "イニシャル＋背景色";
+  }
+
+  // タイプ切替（イニシャル / 絵文字 / 画像）。
+  const typeRow = el("div", { class: "avatar-types" });
+  const types = [
+    ["initial", "イニシャル"],
+    ["emoji", "絵文字"],
+    ["image", "画像"],
+  ];
+  for (const [val, label] of types) {
+    typeRow.appendChild(
+      el("button", {
+        type: "button",
+        class: "avatar-type-btn",
+        text: label,
+        onClick: () => {
+          if (val === "initial") {
+            draft = { type: "initial", color: (draft && draft.color) || defaultColorKeyOf(nameOf()) };
+          } else if (val === "emoji") {
+            draft = {
+              type: "emoji",
+              color: (draft && draft.color) || defaultColorKeyOf(nameOf()),
+              emoji: (draft && draft.emoji) || AVATAR_EMOJIS[0],
+            };
+          } else {
+            // 画像はファイル選択で確定。暫定で現状維持（まだ画像未選択ならイニシャルのまま扱い）。
+            draft = draft && draft.type === "image" ? draft : { type: "image", image: "" };
+          }
+          for (const b of typeRow.children) b.classList.toggle("is-selected", b === typeRowBtn(val));
+          refresh();
+        },
+      })
+    );
+  }
+  const typeRowBtn = (val) =>
+    Array.from(typeRow.children).find((b) => b.textContent === types.find((t) => t[0] === val)[1]);
+
+  // 色スウォッチ。
+  for (const key of AVATAR_COLORS) {
+    const sw = el("button", { type: "button", class: "avatar-swatch", "data-color": key, "aria-label": key });
+    const c = AVATAR_COLOR_MAP[key];
+    sw.style.background = c.bg;
+    sw.style.color = c.fg;
+    sw.textContent = "A";
+    sw.addEventListener("click", () => {
+      if (!draft || draft.type === "image") {
+        draft = { type: "initial", color: key };
+      } else {
+        draft = { ...draft, color: key };
+      }
+      refresh();
+    });
+    colorRow.appendChild(sw);
+  }
+
+  // 絵文字グリッド。
+  for (const emo of AVATAR_EMOJIS) {
+    const b = el("button", { type: "button", class: "avatar-emoji", "data-emoji": emo, text: emo });
+    b.addEventListener("click", () => {
+      draft = { type: "emoji", color: (draft && draft.color) || defaultColorKeyOf(nameOf()), emoji: emo };
+      refresh();
+    });
+    emojiRow.appendChild(b);
+  }
+
+  // 画像ファイル入力。
+  const fileInput = el("input", { type: "file", accept: "image/png,image/jpeg,image/webp" });
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    try {
+      const dataUrl = await processImageFile(file);
+      draft = { type: "image", image: dataUrl };
+      refresh();
+      toast("画像を設定しました");
+    } catch (e) {
+      toast(e.message || "画像の処理に失敗しました", true);
+    } finally {
+      fileInput.value = "";
+    }
+  });
+  fileRow.appendChild(fileInput);
+
+  container.appendChild(el("div", { class: "avatar-head" }, [preview, previewNote]));
+  container.appendChild(typeRow);
+  container.appendChild(colorRow);
+  container.appendChild(emojiRow);
+  container.appendChild(fileRow);
+
+  // 初期選択ハイライト。
+  const initMode = draft ? draft.type : "initial";
+  const initBtn = typeRowBtn(initMode);
+  if (initBtn) initBtn.classList.add("is-selected");
+  refresh();
+}
+
+/** defaultColorKey を avatar モジュールに委譲（import 済み関数名の衝突回避）。 */
+function defaultColorKeyOf(name) {
+  // AVATAR_COLORS から安定選択（avatar.js の defaultColorKey と同じロジック）。
+  let hash = 0;
+  for (const ch of String(name || "")) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
+}
+
+/** 現在のルームメンバーから displayName に対応するアバターを引く（確定結果表示用）。 */
+function avatarFor(displayName) {
+  const members = (state.room && state.room.members) || [];
+  const found = members.find((m) => m.displayName === displayName);
+  return found ? found.avatar : null;
+}
+
+/** 小さなアバター＋名前（＋補足テキスト）のインライン行を安全に生成する。 */
+function memberRow(prefix, displayName, suffix) {
+  const row = el("div", { class: "member-row" });
+  if (prefix) row.appendChild(document.createTextNode(prefix));
+  row.appendChild(renderAvatar(displayName, avatarFor(displayName), 22));
+  row.appendChild(el("strong", { text: displayName }));
+  if (suffix) row.appendChild(document.createTextNode(suffix));
+  return row;
+}
+
 function resultItem(r) {
   const item = document.createElement("div");
   item.className = `result-item ${r.status}`;
@@ -365,26 +542,25 @@ function resultItem(r) {
   item.appendChild(head);
 
   if (r.incompleteMembers && r.incompleteMembers.length) {
-    const box = el("div", {});
-    r.incompleteMembers.forEach((m, i) => {
-      if (i > 0) box.appendChild(el("br"));
-      box.appendChild(document.createTextNode("❌ "));
-      box.appendChild(el("strong", { text: m.displayName }));
-      box.appendChild(document.createTextNode(`: ${m.missingHabits.join("、")}`));
-    });
+    const box = el("div", { class: "member-rows" });
+    for (const m of r.incompleteMembers) {
+      box.appendChild(memberRow("❌ ", m.displayName, `: ${m.missingHabits.join("、")}`));
+    }
     item.appendChild(box);
   }
   if (r.doneMembers && r.doneMembers.length) {
-    const d = document.createElement("div");
-    d.className = "muted";
-    d.textContent = "達成: " + r.doneMembers.join("、");
-    item.appendChild(d);
+    const box = el("div", { class: "member-rows" });
+    for (const name of r.doneMembers) {
+      box.appendChild(memberRow("✅ ", name, ""));
+    }
+    item.appendChild(box);
   }
   if (r.skippedMembers && r.skippedMembers.length) {
-    const s = document.createElement("div");
-    s.className = "muted";
-    s.textContent = "スキップ: " + r.skippedMembers.map((x) => `${x.displayName}（${x.reason}）`).join("、");
-    item.appendChild(s);
+    const box = el("div", { class: "member-rows" });
+    for (const x of r.skippedMembers) {
+      box.appendChild(memberRow("😴 ", x.displayName, `（${x.reason}）`));
+    }
+    item.appendChild(box);
   }
   return item;
 }
@@ -444,9 +620,16 @@ function wireRoom() {
   $("#addHabitBtn").addEventListener("click", () => openHabitModal(null));
   $("#joinFromBannerBtn").addEventListener("click", () => {
     $("#joinRoomName").textContent = `「${state.room.name}」に参加します`;
+    buildAvatarEditor($("#jnAvatar"), () => $("#jnDisplay").value, null);
     openModal("join");
   });
-  $("#accountBtn").addEventListener("click", () => openModal("account"));
+  $("#accountBtn").addEventListener("click", () => {
+    const session = repo.getSession(state.roomId);
+    const me = session && state.room.members.find((m) => m.memberId === session.memberId);
+    const current = me ? me.avatar : null;
+    buildAvatarEditor($("#acAvatar"), () => (session ? session.displayName : "?"), current);
+    openModal("account");
+  });
   $("#runJudgeBtn").addEventListener("click", runJudge);
   $("#openSettingsBtn").addEventListener("click", () => {
     $$(".tab").forEach((t) => t.classList.toggle("is-active", t.dataset.tab === "discord"));
@@ -462,6 +645,7 @@ function wireModals() {
         roomName: $("#crName").value.trim(),
         ownerDisplayName: $("#crDisplay").value.trim(),
         passcode: $("#crPass").value,
+        avatar: getAvatarDraft($("#crAvatar")),
       });
       closeModal();
       await enterRoom(room.roomId);
@@ -475,6 +659,7 @@ function wireModals() {
       await repo.joinRoom(state.roomId, {
         displayName: $("#jnDisplay").value.trim(),
         passcode: $("#jnPass").value,
+        avatar: getAvatarDraft($("#jnAvatar")),
       });
       closeModal();
       await refreshRoom();
@@ -513,6 +698,25 @@ function wireModals() {
       await refreshRoom();
       toast("スキップしました");
     } catch (e) { modalError("skip", e.message); }
+  });
+
+  // アカウント: アイコン保存 / リセット
+  $("#acAvatarSave").addEventListener("click", async () => {
+    try {
+      const draft = getAvatarDraft($("#acAvatar"));
+      await repo.updateAvatar(state.roomId, draft);
+      closeModal();
+      await refreshRoom();
+      toast("アイコンを保存しました");
+    } catch (e) { modalError("account", e.message); }
+  });
+  $("#acAvatarReset").addEventListener("click", async () => {
+    try {
+      await repo.resetAvatar(state.roomId);
+      closeModal();
+      await refreshRoom();
+      toast("アイコンをデフォルトに戻しました");
+    } catch (e) { modalError("account", e.message); }
   });
 
   // アカウント
@@ -630,22 +834,7 @@ function handleError(e) {
   toast(e.message || "エラーが発生しました", true);
 }
 
-/** 表示名から 1 文字のイニシャル（アバター用）を取り出す。 */
-function initialOf(name) {
-  const trimmed = (name || "").trim();
-  // Unicode 対応: サロゲートペアを考慮して先頭 1 文字。
-  return trimmed ? Array.from(trimmed)[0].toUpperCase() : "?";
-}
 
-/** 表示名から安定した HSL 色（アバター背景）を生成する。 */
-function avatarColor(name) {
-  let hash = 0;
-  for (const ch of String(name || "")) {
-    hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
-  }
-  const hue = hash % 360;
-  return `hsl(${hue} 42% 30%)`;
-}
 
 
 

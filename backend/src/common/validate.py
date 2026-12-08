@@ -62,3 +62,73 @@ def validate_habit_target(habit_type: str, target) -> bool:
             return False
     # チェック型は target 不要。
     return True
+
+# ---------- アバター（メンバーアイコン）----------
+# プリセット背景色キー（パステル/クリーン）。任意の色文字列は受け付けない。
+AVATAR_COLORS = ("sky", "mint", "lavender", "orange", "pink", "slate")
+
+# プリセット絵文字。これ以外の絵文字・文字列は拒否する。
+AVATAR_EMOJIS = ("🔥", "💪", "📚", "🏃", "💧", "🎧", "🎮", "☕", "🌱", "⭐", "🎯", "🧘")
+
+# 画像 Data URL の上限（DynamoDB 無料枠を圧迫しないサイズ）。
+AVATAR_IMAGE_MAX_LEN = 40000
+
+# 許可する画像 Data URL のプレフィックス（JPEG / WebP のみ。SVG・任意URLは拒否）。
+_AVATAR_IMAGE_PREFIXES = ("data:image/jpeg;base64,", "data:image/webp;base64,")
+
+# base64 本体に使える文字の検証用。
+_BASE64_RE = re.compile(r"^[A-Za-z0-9+/]+={0,2}$")
+
+
+def is_valid_avatar_image(data_url) -> bool:
+    """画像アバターの Data URL が安全・妥当か検証する。
+
+    - プレフィックスが JPEG/WebP の base64 のみ（SVG・http(s)・任意 URL は拒否）。
+    - 長さが上限以内。
+    - base64 本体が base64 文字種のみ。
+    """
+    if not data_url or not isinstance(data_url, str):
+        return False
+    if len(data_url) > AVATAR_IMAGE_MAX_LEN:
+        return False
+    for prefix in _AVATAR_IMAGE_PREFIXES:
+        if data_url.startswith(prefix):
+            body = data_url[len(prefix):]
+            return bool(body) and bool(_BASE64_RE.match(body))
+    return False
+
+
+def validate_avatar(avatar) -> bool:
+    """アバター設定オブジェクト全体を検証する（type ごとに必要項目を確認）。
+
+    None（未設定＝デフォルト）は許可する。
+    """
+    if avatar is None:
+        return True
+    if not isinstance(avatar, dict):
+        return False
+    atype = avatar.get("type")
+    if atype == "initial":
+        return avatar.get("color") in AVATAR_COLORS
+    if atype == "emoji":
+        return avatar.get("color") in AVATAR_COLORS and avatar.get("emoji") in AVATAR_EMOJIS
+    if atype == "image":
+        return is_valid_avatar_image(avatar.get("image"))
+    return False
+
+
+def sanitize_avatar(avatar):
+    """検証済みアバターから、保存して良い項目のみを取り出す（余計なキーを除去）。
+
+    検証を通らない場合は None（デフォルト扱い）を返す。
+    """
+    if not validate_avatar(avatar) or avatar is None:
+        return None
+    atype = avatar["type"]
+    if atype == "initial":
+        return {"type": "initial", "color": avatar["color"]}
+    if atype == "emoji":
+        return {"type": "emoji", "color": avatar["color"], "emoji": avatar["emoji"]}
+    if atype == "image":
+        return {"type": "image", "image": avatar["image"]}
+    return None

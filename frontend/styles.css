@@ -949,3 +949,129 @@ pre {
     transform: translate(-50%, 0);
   }
 }
+
+/* ============ アバター（画像）============ */
+.avatar.avatar-image {
+  padding: 0;
+  overflow: hidden;
+  background: var(--surface-3);
+}
+.avatar.avatar-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* 結果一覧のメンバー行（小アバター＋名前） */
+.member-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+.member-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.member-row .avatar {
+  flex: 0 0 auto;
+  box-shadow: none;
+}
+.member-row strong {
+  color: var(--text);
+}
+
+/* ============ アバター編集コンポーネント ============ */
+.avatar-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.avatar-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.avatar-preview .avatar {
+  box-shadow: var(--shadow-sm);
+}
+.avatar-note {
+  font-size: 12px;
+}
+.avatar-types {
+  display: flex;
+  gap: 6px;
+}
+.avatar-type-btn {
+  flex: 1;
+  padding: 8px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  font-family: inherit;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  transition: all 0.15s var(--ease);
+}
+.avatar-type-btn:active {
+  transform: scale(0.97);
+}
+.avatar-type-btn.is-selected {
+  background: var(--accent);
+  color: #fff;
+  border-color: transparent;
+}
+.avatar-colors {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.avatar-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-pill);
+  border: 2px solid transparent;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.12s var(--ease), border-color 0.12s var(--ease);
+}
+.avatar-swatch:active {
+  transform: scale(0.92);
+}
+.avatar-swatch.is-selected {
+  border-color: var(--text);
+}
+.avatar-emojis {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 6px;
+}
+.avatar-emoji {
+  aspect-ratio: 1;
+  font-size: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: transform 0.12s var(--ease), border-color 0.12s var(--ease);
+}
+.avatar-emoji:active {
+  transform: scale(0.9);
+}
+.avatar-emoji.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.avatar-file input[type="file"] {
+  font-size: 13px;
+  color: var(--muted);
+}

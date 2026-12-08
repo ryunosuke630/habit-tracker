@@ -38,3 +38,56 @@ export function validateHabitTarget(habitType, target) {
   }
   return true;
 }
+
+// ---------- アバター（メンバーアイコン）----------
+// バックエンド common/validate.py と同一仕様に保つこと。
+
+/** プリセット背景色キー（パステル/クリーン）。 */
+export const AVATAR_COLORS = ["sky", "mint", "lavender", "orange", "pink", "slate"];
+
+/** プリセット絵文字。 */
+export const AVATAR_EMOJIS = ["🔥", "💪", "📚", "🏃", "💧", "🎧", "🎮", "☕", "🌱", "⭐", "🎯", "🧘"];
+
+/** 画像 Data URL の上限文字数（DynamoDB 無料枠を圧迫しないサイズ）。 */
+export const AVATAR_IMAGE_MAX_LEN = 40000;
+
+const AVATAR_IMAGE_PREFIXES = ["data:image/jpeg;base64,", "data:image/webp;base64,"];
+const BASE64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+/** 画像アバターの Data URL が安全・妥当か（JPEG/WebP base64 のみ、SVG・任意URL拒否）。 */
+export function isValidAvatarImage(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== "string") return false;
+  if (dataUrl.length > AVATAR_IMAGE_MAX_LEN) return false;
+  for (const prefix of AVATAR_IMAGE_PREFIXES) {
+    if (dataUrl.startsWith(prefix)) {
+      const body = dataUrl.slice(prefix.length);
+      return body.length > 0 && BASE64_RE.test(body);
+    }
+  }
+  return false;
+}
+
+/** アバター設定オブジェクト全体を検証する（None=未設定は許可）。 */
+export function validateAvatar(avatar) {
+  if (avatar == null) return true;
+  if (typeof avatar !== "object") return false;
+  if (avatar.type === "initial") {
+    return AVATAR_COLORS.includes(avatar.color);
+  }
+  if (avatar.type === "emoji") {
+    return AVATAR_COLORS.includes(avatar.color) && AVATAR_EMOJIS.includes(avatar.emoji);
+  }
+  if (avatar.type === "image") {
+    return isValidAvatarImage(avatar.image);
+  }
+  return false;
+}
+
+/** 検証済みアバターから保存して良い項目のみを取り出す（不正なら null）。 */
+export function sanitizeAvatar(avatar) {
+  if (avatar == null || !validateAvatar(avatar)) return null;
+  if (avatar.type === "initial") return { type: "initial", color: avatar.color };
+  if (avatar.type === "emoji") return { type: "emoji", color: avatar.color, emoji: avatar.emoji };
+  if (avatar.type === "image") return { type: "image", image: avatar.image };
+  return null;
+}

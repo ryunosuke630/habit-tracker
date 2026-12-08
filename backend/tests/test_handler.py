@@ -87,3 +87,37 @@ def test_webhook_route_rejects_invalid_url():
     )
     assert resp["statusCode"] == 400
     assert _body(resp)["error"]["code"] == "INVALID_WEBHOOK_URL"
+
+
+def test_avatar_routes_via_handler():
+    create = _body(handler.lambda_handler(
+        _event("POST", "/rooms", {"roomName": "部", "ownerDisplayName": "o", "passcode": "1234"})
+    ))
+    rid = create["roomId"]
+    hdr = {"X-Member-Token": create["session"]["memberToken"]}
+
+    # 正常: emoji アバターを設定。
+    ok = handler.lambda_handler(
+        _event("PATCH", f"/rooms/{rid}/members/me/avatar",
+               {"avatar": {"type": "emoji", "color": "sky", "emoji": "🔥"}}, hdr)
+    )
+    assert ok["statusCode"] == 200
+
+    # 不正: SVG 画像は拒否。
+    bad = handler.lambda_handler(
+        _event("PATCH", f"/rooms/{rid}/members/me/avatar",
+               {"avatar": {"type": "image", "image": "data:image/svg+xml;base64,PHN2Zz4="}}, hdr)
+    )
+    assert bad["statusCode"] == 400
+
+    # 閲覧者（トークンなし）は変更不可。
+    viewer = handler.lambda_handler(
+        _event("PATCH", f"/rooms/{rid}/members/me/avatar",
+               {"avatar": {"type": "initial", "color": "sky"}}, {})
+    )
+    assert viewer["statusCode"] == 403
+
+    # リセット。
+    reset = handler.lambda_handler(_event("DELETE", f"/rooms/{rid}/members/me/avatar", None, hdr))
+    assert reset["statusCode"] == 200
+    assert _body(reset)["avatar"] is None

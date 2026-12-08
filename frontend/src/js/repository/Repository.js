@@ -71,6 +71,11 @@ export class Repository {
   async changePasscode(roomId, { current, next }) { throw new Error("not implemented"); }
   async resetPasscode(roomId, memberId) { throw new Error("not implemented"); }
 
+  /** 本人のアバターを設定・変更する。 */
+  async updateAvatar(roomId, avatar) { throw new Error("not implemented"); }
+  /** 本人のアバターをデフォルトへリセットする。 */
+  async resetAvatar(roomId) { throw new Error("not implemented"); }
+
   // --- セッション（roomId ごとに保持）---
   /** @returns {Session|null} */
   getSession(roomId) { throw new Error("not implemented"); }

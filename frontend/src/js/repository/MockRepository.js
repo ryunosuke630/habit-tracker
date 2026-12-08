@@ -9,6 +9,8 @@ import {
   maskWebhookTail,
   validatePasscode,
   validateHabitTarget,
+  validateAvatar,
+  sanitizeAvatar,
 } from "../core/validate.js";
 import {
   buildAllDoneEmbed,
@@ -128,12 +130,13 @@ export class MockRepository extends Repository {
         memberId: m.memberId,
         displayName: m.displayName,
         role: m.role,
+        avatar: m.avatar ?? null,
       })),
     };
   }
 
   // ---------- ルーム ----------
-  async createRoom({ roomName, ownerDisplayName, passcode }) {
+  async createRoom({ roomName, ownerDisplayName, passcode, avatar }) {
     if (!roomName || !ownerDisplayName) {
       throw new RepoError("VALIDATION_ERROR", "ルーム名と表示名は必須です", 400);
     }
@@ -149,6 +152,8 @@ export class MockRepository extends Repository {
       memberId, displayName: ownerDisplayName, role: "owner",
       // 平文は保存しない（ハッシュ＋ソルトのみ）。
       passcodeHash: hash, passcodeSalt: salt,
+      // 初期アバター（不正値は無視して null＝デフォルト）。
+      avatar: sanitizeAvatar(avatar),
       createdAt: nowIso(), tokens: [],
     };
     const { token, tokenHash } = await this._issueToken(member);
@@ -180,7 +185,7 @@ export class MockRepository extends Repository {
   }
 
   // ---------- 参加・認証 ----------
-  async joinRoom(roomId, { displayName, passcode }) {
+  async joinRoom(roomId, { displayName, passcode, avatar }) {
     if (!displayName) throw new RepoError("VALIDATION_ERROR", "表示名は必須です", 400);
     if (!validatePasscode(passcode)) {
       throw new RepoError("VALIDATION_ERROR", "パスコードは4桁の数字です", 400);
@@ -192,6 +197,7 @@ export class MockRepository extends Repository {
     const member = {
       memberId, displayName, role: "member",
       passcodeHash: hash, passcodeSalt: salt,
+      avatar: sanitizeAvatar(avatar),
       createdAt: nowIso(), tokens: [],
     };
     const { token, tokenHash } = await this._issueToken(member);
@@ -516,6 +522,29 @@ export class MockRepository extends Repository {
     member.tokens = []; // 全端末失効
     this._write(db);
     return { memberId, tempPasscode: temp };
+  }
+
+  // ---------- アバター（本人のみ）----------
+  async updateAvatar(roomId, avatar) {
+    const s = this._requireSession(roomId);
+    if (!validateAvatar(avatar)) {
+      throw new RepoError("VALIDATION_ERROR", "アバターの形式が不正です", 400);
+    }
+    const clean = sanitizeAvatar(avatar);
+    const db = this._read();
+    const room = this._room(db, roomId);
+    room.members[s.memberId].avatar = clean;
+    this._write(db);
+    return { avatar: clean };
+  }
+
+  async resetAvatar(roomId) {
+    const s = this._requireSession(roomId);
+    const db = this._read();
+    const room = this._room(db, roomId);
+    room.members[s.memberId].avatar = null;
+    this._write(db);
+    return { avatar: null };
   }
 
   // ---------- Mock デバッグ補助 ----------

@@ -22,6 +22,8 @@ ROUTES = [
     ("DELETE", r"^/rooms/(?P<roomId>[^/]+)/sessions/current$"),
     ("DELETE", r"^/rooms/(?P<roomId>[^/]+)/sessions$"),
     ("PATCH", r"^/rooms/(?P<roomId>[^/]+)/members/me/passcode$"),
+    ("PATCH", r"^/rooms/(?P<roomId>[^/]+)/members/me/avatar$"),
+    ("DELETE", r"^/rooms/(?P<roomId>[^/]+)/members/me/avatar$"),
     ("POST", r"^/rooms/(?P<roomId>[^/]+)/members/(?P<memberId>[^/]+)/passcode/reset$"),
     ("GET", r"^/rooms/(?P<roomId>[^/]+)/habits$"),
     ("POST", r"^/rooms/(?P<roomId>[^/]+)/habits$"),
@@ -89,6 +91,10 @@ def _dispatch(method, path, headers, qs, body):
         return 200, service.logout_all(mm.group("roomId"), token)
     if (mm := match("PATCH", r"^/rooms/(?P<roomId>[^/]+)/members/me/passcode$")):
         return 200, service.change_passcode(mm.group("roomId"), token, body)
+    if (mm := match("PATCH", r"^/rooms/(?P<roomId>[^/]+)/members/me/avatar$")):
+        return 200, service.update_avatar(mm.group("roomId"), token, body.get("avatar"))
+    if (mm := match("DELETE", r"^/rooms/(?P<roomId>[^/]+)/members/me/avatar$")):
+        return 200, service.reset_avatar(mm.group("roomId"), token)
     if (mm := match("POST", r"^/rooms/(?P<roomId>[^/]+)/members/(?P<memberId>[^/]+)/passcode/reset$")):
         return 200, service.reset_passcode(mm.group("roomId"), token, mm.group("memberId"))
 
