@@ -116,14 +116,25 @@ export const config = {
   MODE: "api",
   // sam deploy の Outputs.ApiBaseUrl を貼り付ける（末尾スラッシュなし）
   API_BASE_URL: "https://xxxxxxxxxx.execute-api.ap-northeast-1.amazonaws.com",
-  // 通知 Embed 内「ルームへのリンク」に使う、このフロントの公開 URL 基底
-  APP_BASE_URL: "https://<user>.github.io/<repo>/",
 };
 ```
 
 - `MODE` を `"api"` にすると、すべてのデータ操作が AWS バックエンドへ向きます。
-- `config.js` は `.gitignore` 対象です（環境固有値を含むため）。配布時は `config.sample.js` をコピーして使ってください。
-- フロントは静的ファイルのみなので、**GitHub Pages** 等の無料ホスティングにそのまま配置できます（`frontend/` 以下を公開）。
+- `config.js` はリポジトリに含まれます（Mock で即動作し、GitHub Pages でも参照されるため）。秘匿情報は入れないでください。
+- `APP_BASE_URL`（Discord Embed 内「ルームへのリンク」の基底）は、config.js 内で**現在ページの URL から自動計算**されます。GitHub Pages のサブパス（`https://<user>.github.io/<repo>/`）でも正しいリンクになります。
+
+### GitHub Pages で公開する（GitHub Actions 自動デプロイ）
+
+本リポジトリには `.github/workflows/pages.yml` を同梱しています。`main` への push（`frontend/**` 変更時）で `frontend/` 配下が自動的に GitHub Pages へ公開されます。
+
+初回のみ、リポジトリ側で以下の設定が必要です。
+
+1. GitHub の **Settings → Pages** を開く。
+2. **Build and deployment → Source** を **「GitHub Actions」** に設定する。
+3. `main` に push（またはワークフローを手動実行）すると公開されます。
+4. 公開 URL: `https://<user>.github.io/<repo>/`（例: `https://ryunosuke630.github.io/habit-tracker/`）。
+
+> アセット（CSS/JS）はすべて相対パスのため、サブパス URL でも読み込みが崩れません。
 
 ---
 
